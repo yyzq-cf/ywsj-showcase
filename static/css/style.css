@@ -655,6 +655,34 @@ code.contact-value a:hover { text-decoration: underline; }
 .coop-card:hover { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 10px 26px rgba(99,102,241,0.16); }
 .coop-icon { font-size: 30px; margin-bottom: 10px; }
 .coop-card h3 { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+
+/* ── 关于页面 ── */
+.about-page { max-width: 900px; margin: 0 auto 60px; padding: 8px 32px 0; display: grid; gap: 28px; }
+.about-page > * { min-width: 0; }
+.about-block { display: grid; gap: 14px; }
+.about-heading {
+  font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px;
+  margin-bottom: 2px;
+}
+.about-heading::before { content: '▍'; color: var(--accent2); }
+.about-bio { color: var(--muted); font-size: 15px; }
+.about-content {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 22px 24px; display: grid; gap: 12px;
+}
+.about-content p { font-size: 14.5px; line-height: 1.7; }
+.about-content strong { color: var(--text); }
+.about-content a { color: var(--accent); text-decoration: none; }
+.about-content a:hover { text-decoration: underline; }
+.skill-tags { display: flex; flex-wrap: wrap; gap: 10px; }
+.skill-tag {
+  background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+  padding: 7px 16px; font-size: 13.5px; font-weight: 600; transition: all 0.2s;
+}
+.skill-tag:hover {
+  border-color: var(--accent); color: var(--accent);
+  transform: translateY(-2px); box-shadow: 0 6px 18px rgba(99,102,241,0.12);
+}
 .coop-card p { font-size: 13px; color: var(--muted); line-height: 1.6; }
 .platform-hint { color: var(--muted); font-size: 13px; }
 .platform-links { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -674,6 +702,8 @@ code.contact-value a:hover { text-decoration: underline; }
   .nav-links { margin: 0; }
   .contact-page { padding: 8px 16px 40px; gap: 22px; }
   .contact-grid, .coop-grid { grid-template-columns: 1fr; }
+  .about-page { padding: 8px 16px 40px; gap: 22px; }
+  .about-content { padding: 18px 16px; gap: 10px; }
 }
 
 /* ── 动效 ── */
