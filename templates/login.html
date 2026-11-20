@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ t('login.title') }} · Showcase{% endblock %}
+{% block body %}
+<button class="icon-btn" style="position:fixed;top:20px;right:20px;z-index:150" onclick="toggleTheme()">
+  <span id="themeIcon">🌙</span>
+</button>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">{% if twofa_stage %}🔢{% else %}🔐{% endif %}</div>
+    <h2>{% if twofa_stage %}{{ t('login.twofa_t') }}{% else %}{{ t('login.title') }}{% endif %}</h2>
+    <p class="auth-sub">{{ t('hero.title') }} · Showcase</p>
+    {% if error_key %}
+    <div class="auth-err" id="authErr">{{ t(error_key, default=error_key) }}</div>
+    {% endif %}
+    {% if twofa_stage %}
+    <!-- 2FA 验证码阶段 -->
+    <form method="POST">
+      <input type="hidden" name="pending_token" value="{{ pending_token }}">
+      <div class="auth-field">
+        <label>{{ t('login.twofa_label') }}</label>
+        <input type="text" name="code" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+               placeholder="······" autocomplete="one-time-code" autofocus required>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ t('login.verify') }}</button>
+    </form>
+    <div class="auth-back"><a href="/login">{{ t('login.back_pw') }}</a></div>
+    {% else %}
+    <!-- 密码阶段 -->
+    <form method="POST">
+      <div class="auth-field">
+        <label>{{ t('login.username') }}</label>
+        <input type="text" name="username" value="{{ username or '' }}" autofocus required>
+      </div>
+      <div class="auth-field">
+        <label>{{ t('login.password') }}</label>
+        <input type="password" name="password" required>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ t('login.submit') }}</button>
+    </form>
+    <div class="auth-back"><a href="/">← {{ t('nav.home') }}</a></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

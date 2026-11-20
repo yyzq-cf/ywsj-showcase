@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="{{ get_locale() }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}作品集 Showcase{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .theme-toggle { position: fixed; top: 20px; right: 20px; z-index: 150; }
+    .theme-toggle i {
+      font-size: 20px; font-style: normal;
+      display: inline-block; transition: transform 0.3s;
+    }
+  </style>
+  <script>
+    // 主题切换（内联，供所有页面含独立登录页使用）
+    function toggleTheme() {
+      const html = document.documentElement;
+      const cur = html.getAttribute('data-theme') || 'dark';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      try { localStorage.setItem('showcase_theme', next); } catch (e) {}
+      const btn = document.getElementById('themeIcon');
+      if (btn) btn.textContent = next === 'dark' ? '🌙' : '☀️';
+    }
+    function initTheme() {
+      let saved;
+      try { saved = localStorage.getItem('showcase_theme'); } catch (e) {}
+      document.documentElement.setAttribute('data-theme', saved || 'dark');
+      const btn = document.getElementById('themeIcon');
+      if (btn) btn.textContent = (saved || 'dark') === 'dark' ? '🌙' : '☀️';
+    }
+    document.addEventListener('DOMContentLoaded', initTheme);
+  </script>
+  {{ custom_head | safe }}
+</head>
+<body>
+  {% block body %}{% endblock %}
+
+  <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/brand-icons.js') }}"></script>
+  <script>
+    // Toast 通知
+    const Toast = {
+      wrap: null,
+      ensure() {
+        if (!this.wrap) {
+          this.wrap = document.createElement('div');
+          this.wrap.className = 'toast-wrap';
+          document.body.appendChild(this.wrap);
+        }
+        return this.wrap;
+      },
+      show(msg, type = 'info') {
+        const w = this.ensure();
+        const t = document.createElement('div');
+        t.className = 'toast ' + type;
+        const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+        t.innerHTML = `<span>${icons[type] || ''}</span><span>${msg}</span>`;
+        w.appendChild(t);
+        setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; }, 2400);
+        setTimeout(() => t.remove(), 2800);
+      },
+      success(m) { this.show(m, 'success'); },
+      error(m) { this.show(m, 'error'); },
+      info(m) { this.show(m, 'info'); },
+    };
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

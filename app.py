@@ -1,0 +1,1433 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""ywsj-showcase — 作品展示墙
+个人作品集主页：磁贴卡片墙展示过往项目，分类筛选 + 搜索 + 后台管理。
+"""
+import os
+import io
+import base64
+import sqlite3
+import time
+import uuid
+import random
+import string
+from functools import wraps
+from datetime import datetime
+
+import pyotp
+import qrcode
+from PIL import Image
+from PIL import ImageOps
+
+from flask import (Flask, g, request, session, redirect, url_for, render_template,
+                   jsonify, send_from_directory)
+from werkzeug.security import generate_password_hash, check_password_hash
+
+from i18n import init_i18n, t
+
+# ── 基础配置 ──────────────────────────────────────────────────────────
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get('DATA_DIR', os.path.join(BASE_DIR, 'data'))
+DB_PATH = os.path.join(DATA_DIR, 'showcase.db')
+COVERS_DIR = os.path.join(DATA_DIR, 'covers')
+AVATAR_DIR = os.path.join(DATA_DIR, 'avatars')
+QR_DIR = os.path.join(DATA_DIR, 'qr')
+ALLOWED_COVER_EXT = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif'}
+MAX_COVER_SIZE = 10 * 1024 * 1024  # 10MB
+
+# 密码：优先环境变量，否则自动生成(但在 /setup 后通过 SECRET_FILE 持久化)
+SECRET_FILE = os.path.join(DATA_DIR, 'secret_key')
+app = Flask(__name__)
+if os.path.exists(SECRET_FILE):
+    with open(SECRET_FILE, 'r') as f:
+        app.secret_key = f.read().strip()
+else:
+    app.secret_key = os.environ.get('SECRET_KEY', ''.join(
+        random.SystemRandom().choices(string.ascii_letters + string.digits, k=64)))
+    # 尝试持久化 secret_key，保证会话在重启后仍有效
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(SECRET_FILE, 'w') as f:
+            f.write(app.secret_key)
+    except Exception:
+        pass
+app.config['SESSION_PERMANENT'] = True
+app.permanent_session_lifetime = 7 * 24 * 3600  # 7天
+
+# 防暴力破解
+LOGIN_MAX_FAILS = 5
+LOGIN_LOCK_SECONDS = 15 * 60
+_login_fails = {}  # ip -> {'count': n, 'lock_until': ts}
+
+# TOTP 2FA
+_2FA_EXPIRE = 3 * 60  # 密码→TOTP 两阶段完成的时限(180s)
+_2FA_MAX_ATTEMPTS = 5
+TOTP_ISSUER = 'ywsj-showcase'
+
+init_i18n(app)
+
+APP_VERSION = os.environ.get('APP_VERSION', 'dev')
+
+
+# ── 数据库 ────────────────────────────────────────────────────────────
+def get_db():
+    if 'db' not in g:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        g.db = sqlite3.connect(DB_PATH)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute('PRAGMA foreign_keys = ON')
+    return g.db
+
+
+def close_db(e=None):
+    db = g.pop('db', None)
+    if db is not None:
+        db.close()
+
+
+app.teardown_appcontext(close_db)
+
+
+# ── 静态资源缓存 + gzip 压缩 ────────────────────────────────────────
+STATIC_CACHE_EXTS = {'.css', '.js', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico'}
+
+
+@app.after_request
+def add_cache_and_gzip(resp):
+    """静态资源加长缓存 + gzip压缩 (响应体>512B 且 Accept-Encoding 支持)"""
+    path = request.path
+    # 静态文件 & 上传封面: 缓存 7 天 (带 ETag 协商)
+    ext = os.path.splitext(path)[1].lower()
+    if ext in STATIC_CACHE_EXTS:
+        resp.headers['Cache-Control'] = 'public, max-age=604800'
+    # gzip 压缩 (html/json/js/css, 仅文本)
+    if resp.status_code == 200:
+        ctype = resp.mimetype or ''
+        if any(t in ctype for t in ('text/', 'application/json', 'application/javascript')):
+            try:
+                resp.direct_passthrough = False
+                data = resp.get_data()
+                if len(data) > 512 and 'gzip' in (request.headers.get('Accept-Encoding') or ''):
+                    import gzip
+                    gz = gzip.compress(data, compresslevel=6)
+                    if len(gz) < len(data):
+                        resp.set_data(gz)
+                        resp.headers['Content-Encoding'] = 'gzip'
+                        resp.headers['Vary'] = 'Accept-Encoding'
+                        resp.headers['Content-Length'] = str(len(gz))
+            except Exception:
+                pass
+    return resp
+
+
+def init_db():
+    db = get_db()
+    db.executescript('''
+    CREATE TABLE IF NOT EXISTS projects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        category TEXT DEFAULT 'other',
+        tutorial_url TEXT DEFAULT '',
+        tutorial2_url TEXT DEFAULT '',
+        github_url TEXT DEFAULT '',
+        youtube_url TEXT DEFAULT '',
+        bilibili_url TEXT DEFAULT '',
+        icon TEXT DEFAULT '📦',
+        color TEXT DEFAULT '#6366f1',
+        featured INTEGER DEFAULT 0,
+        sort_order INTEGER DEFAULT 0,
+        cover_url TEXT DEFAULT '',
+        cover_rotate INTEGER DEFAULT 0,
+        cover_auto INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        updated_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    ''')
+    # 兼容旧库: 为 projects 表补充 github_url 列
+    try:
+        pcols = [r[1] for r in db.execute('PRAGMA table_info(projects)').fetchall()]
+        if 'github_url' not in pcols:
+            db.execute("ALTER TABLE projects ADD COLUMN github_url TEXT DEFAULT ''")
+        if 'tutorial2_url' not in pcols:
+            db.execute("ALTER TABLE projects ADD COLUMN tutorial2_url TEXT DEFAULT ''")
+        if 'cover_url' not in pcols:
+            db.execute("ALTER TABLE projects ADD COLUMN cover_url TEXT DEFAULT ''")
+        if 'cover_rotate' not in pcols:
+            db.execute("ALTER TABLE projects ADD COLUMN cover_rotate INTEGER DEFAULT 0")
+        if 'cover_auto' not in pcols:
+            db.execute("ALTER TABLE projects ADD COLUMN cover_auto INTEGER DEFAULT 0")
+        # users 表 totp_secret 列
+        ucols = [r[1] for r in db.execute('PRAGMA table_info(users)').fetchall()]
+        if 'totp_secret' not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
+        # vps_plans 表 group_name 列 (莱卡云多线路分组)
+        plcols = [r[1] for r in db.execute('PRAGMA table_info(vps_plans)').fetchall()]
+        if 'group_name' not in plcols:
+            db.execute("ALTER TABLE vps_plans ADD COLUMN group_name TEXT DEFAULT ''")
+        # contact_items 表 qr_url 列 (联系方式二维码)
+        ccols = [r[1] for r in db.execute('PRAGMA table_info(contact_items)').fetchall()]
+        if 'qr_url' not in ccols:
+            db.execute("ALTER TABLE contact_items ADD COLUMN qr_url TEXT DEFAULT ''")
+        # platform_items 表 icon 列
+        pcols = [r[1] for r in db.execute('PRAGMA table_info(platform_items)').fetchall()]
+        if 'icon' not in pcols:
+            db.execute("ALTER TABLE platform_items ADD COLUMN icon TEXT DEFAULT ''")
+    except Exception:
+        pass
+    db.executescript('''
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        totp_secret TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        icon TEXT DEFAULT '📁'
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS vps_providers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        icon TEXT DEFAULT '🖥️',
+        color TEXT DEFAULT '#6366f1',
+        tag TEXT DEFAULT '',
+        description TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS vps_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider_id INTEGER NOT NULL,
+        name TEXT DEFAULT '',
+        group_name TEXT DEFAULT '',
+        cpu TEXT DEFAULT '',
+        ram TEXT DEFAULT '',
+        disk TEXT DEFAULT '',
+        bandwidth TEXT DEFAULT '',
+        traffic TEXT DEFAULT '',
+        price TEXT DEFAULT '',
+        features TEXT DEFAULT '',
+        buy_url TEXT DEFAULT '',
+        featured INTEGER DEFAULT 0,
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        FOREIGN KEY (provider_id) REFERENCES vps_providers(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS social_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT DEFAULT '',
+        icon TEXT DEFAULT '',
+        color TEXT DEFAULT '#6366f1',
+        description TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS contact_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        value TEXT DEFAULT '',
+        icon TEXT DEFAULT '',
+        color TEXT DEFAULT '#6366f1',
+        href TEXT DEFAULT '',
+        qr_url TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS coop_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        icon TEXT DEFAULT '',
+        title TEXT DEFAULT '',
+        description TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS platform_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT DEFAULT '',
+        url TEXT DEFAULT '',
+        icon TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    ''')
+    db.commit()
+    # 确保上传目录存在
+    try:
+        os.makedirs(COVERS_DIR, exist_ok=True)
+        os.makedirs(AVATAR_DIR, exist_ok=True)
+        os.makedirs(QR_DIR, exist_ok=True)
+    except Exception:
+        pass
+    # ── 建表后的补列迁移 (contact_items.qr_url 等) ──
+    # 注意: qr_url 的 ALTER 不能放在建表前(表还不存在会抛异常被吞)
+    try:
+        mcols = [r[1] for r in db.execute('PRAGMA table_info(contact_items)').fetchall()]
+        if 'qr_url' not in mcols:
+            db.execute("ALTER TABLE contact_items ADD COLUMN qr_url TEXT DEFAULT ''")
+        db.commit()
+    except Exception:
+        pass
+
+
+def get_setting(key, default=''):
+    db = get_db()
+    row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+    return row['value'] if row else default
+
+
+def set_setting(key, value):
+    db = get_db()
+    db.execute('INSERT INTO settings (key, value) VALUES (?, ?) '
+               'ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, value))
+    db.commit()
+
+
+def is_auth_enabled():
+    db = get_db()
+    cur = db.execute('SELECT COUNT(*) AS c FROM users')
+    return cur.fetchone()['c'] > 0
+
+
+def require_auth(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if not is_auth_enabled():
+            return redirect(url_for('setup'))
+        if not session.get('logged_in'):
+            if request.path.startswith('/api/'):
+                return jsonify({'error': 'unauthorized'}), 401
+            return redirect(url_for('login', next=request.path))
+        return f(*args, **kwargs)
+    return wrapper
+
+
+def is_locked(ip):
+    info = _login_fails.get(ip)
+    if info and info['lock_until'] > time.time():
+        return info['lock_until'] - time.time()
+    return 0
+
+
+def record_fail(ip):
+    now = time.time()
+    info = _login_fails.get(ip, {'count': 0, 'lock_until': 0})
+    if info['lock_until'] > now:
+        return
+    info['count'] += 1
+    if info['count'] >= LOGIN_MAX_FAILS:
+        info['lock_until'] = now + LOGIN_LOCK_SECONDS
+        info['count'] = 0
+    _login_fails[ip] = info
+
+
+def clear_fails(ip):
+    _login_fails.pop(ip, None)
+
+
+# ── 页面路由 ──────────────────────────────────────────────────────────
+@app.context_processor
+def inject_globals():
+    return {
+        'APP_VERSION': APP_VERSION,
+        'site_title': get_setting('hero_title', default=''),
+        'site_subtitle': get_setting('hero_subtitle', default=''),
+        'navbar_icon': get_setting('navbar_icon', default=''),
+        'navbar_title': get_setting('navbar_title', default=''),
+        'custom_head': get_setting('custom_head', default=''),
+        'vps_title': get_setting('vps_title', default=''),
+        'vps_subtitle': get_setting('vps_subtitle', default=''),
+        'vps_notice': get_setting('vps_notice', default=''),
+        'social_title': get_setting('social_title', default=''),
+        'social_subtitle': get_setting('social_subtitle', default=''),
+        'social_notice': get_setting('social_notice', default=''),
+        'icp_beian': get_setting('icp_beian', default=''),
+        'gongan_beian': get_setting('gongan_beian', default=''),
+        'avatar_url': get_setting('avatar_url', default=''),
+    }
+
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+
+@app.route('/vps')
+def vps_page():
+    return render_template('vps.html')
+
+
+@app.route('/social')
+def social_page():
+    return render_template('social.html')
+
+
+@app.route('/contact')
+def contact_page():
+    return render_template('contact.html')
+
+
+@app.route('/admin')
+@require_auth
+def admin():
+    return render_template('admin.html')
+
+
+@app.route('/setup', methods=['GET', 'POST'])
+def setup():
+    if is_auth_enabled():
+        return redirect(url_for('login'))
+    if request.method == 'POST':
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
+        confirm = request.form.get('confirm') or ''
+        if len(username) < 2 or len(password) < 6:
+            return render_template('setup.html', error_key='setup.weak', username=username)
+        if password != confirm:
+            return render_template('setup.html', error_key='setup.mismatch', username=username)
+        db = get_db()
+        db.execute('INSERT INTO users (username, password_hash) VALUES (?, ?)',
+                   (username, generate_password_hash(password)))
+        db.commit()
+        session.permanent = True
+        session['logged_in'] = True
+        session['username'] = username
+        # 初始化5个默认分类
+        for name, icon in [('video', '🎬'), ('self-hosted', '🖥️'), ('ai-tools', '🤖'),
+                           ('dev-tools', '🛠️'), ('other', '📦')]:
+            db.execute('INSERT OR IGNORE INTO categories (name, icon) VALUES (?, ?)', (name, icon))
+        db.commit()
+        return redirect(url_for('admin'))
+    return render_template('setup.html')
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if not is_auth_enabled():
+        return redirect(url_for('setup'))
+    # ── TOTP 第二阶段: 验证 6 位验证码 ──
+    if request.method == 'POST':
+        # 若是 2FA 阶段 (有 pending_token)
+        if request.form.get('pending_token'):
+            pending = session.pop('_2fa_pending', None)
+            token = request.form.get('pending_token')
+            if not pending or pending.get('token') != token:
+                session.clear()
+                return render_template('login.html', error_key='login.expired', twofa_stage=False)
+            if time.time() > pending.get('expire', 0):
+                session.clear()
+                return render_template('login.html', error_key='login.expired', twofa_stage=False)
+            code = (request.form.get('code') or '').strip()
+            user = get_db().execute('SELECT * FROM users WHERE id=?',
+                                    (pending.get('user_id'),)).fetchone()
+            if not user or not user['totp_secret']:
+                session.clear()
+                return render_template('login.html', error_key='login.error', twofa_stage=False)
+            totp = pyotp.TOTP(user['totp_secret'])
+            if totp.verify(code, valid_window=1):
+                clear_fails(request.remote_addr or 'unknown')
+                session.permanent = True
+                session['logged_in'] = True
+                session['username'] = user['username']
+                session['user_id'] = user['id']
+                nxt = request.form.get('next') or request.args.get('next') or url_for('admin')
+                return redirect(nxt)
+            # 验证码错误 -> 保留 2FA 阶段重试
+            pending['attempts'] += 1
+            if pending['attempts'] >= _2FA_MAX_ATTEMPTS:
+                session.clear()
+                return render_template('login.html', error_key='login.locked', twofa_stage=False)
+            session['_2fa_pending'] = pending
+            return render_template('login.html', error_key='login.totp_error',
+                                   pending_token=token, twofa_stage=True)
+
+        # ── 第一阶段: 用户名 + 密码 ──
+        ip = request.remote_addr or 'unknown'
+        wait = is_locked(ip)
+        if wait:
+            return render_template('login.html', error_key='login.locked', wait=int(wait // 60) + 1, twofa_stage=False)
+        username = (request.form.get('username') or '').strip()
+        password = request.form.get('password') or ''
+        db = get_db()
+        user = db.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
+        if not user or not check_password_hash(user['password_hash'], password):
+            record_fail(ip)
+            return render_template('login.html', error_key='login.error', username=username, twofa_stage=False)
+        clear_fails(ip)
+        # 若用户已启用 TOTP -> 进入 2FA 阶段
+        if user['totp_secret']:
+            token = os.urandom(16).hex()
+            session['_2fa_pending'] = {
+                'token': token,
+                'user_id': user['id'],
+                'expire': time.time() + _2FA_EXPIRE,
+                'attempts': 0,
+            }
+            return render_template('login.html', error_key='', username=username,
+                                   pending_token=token, twofa_stage=True)
+        # 未启用 TOTP -> 直接登录
+        session.permanent = True
+        session['logged_in'] = True
+        session['username'] = user['username']
+        session['user_id'] = user['id']
+        nxt = request.form.get('next') or request.args.get('next') or url_for('admin')
+        return redirect(nxt)
+    return render_template('login.html', twofa_stage=False)
+
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('index'))
+
+
+# ── 公开 API：作品数据 ────────────────────────────────────────────────
+@app.route('/api/projects')
+def api_projects():
+    db = get_db()
+    q = (request.args.get('q') or '').strip()
+    cat = (request.args.get('category') or '').strip()
+    sql = 'SELECT * FROM projects WHERE 1=1'
+    params = []
+    if q:
+        sql += ' AND (title LIKE ? OR description LIKE ? OR category LIKE ?)'
+        like = f'%{q}%'
+        params += [like, like, like]
+    if cat and cat != 'all':
+        sql += ' AND category = ?'
+        params.append(cat)
+    sql += ' ORDER BY featured DESC, sort_order ASC, id DESC'
+    rows = db.execute(sql, params).fetchall()
+    projects = [dict(r) for r in rows]
+    return jsonify(projects)
+
+
+@app.route('/api/categories')
+def api_categories():
+    db = get_db()
+    cats = db.execute('SELECT * FROM categories ORDER BY id').fetchall()
+    counts = db.execute('SELECT category, COUNT(*) AS c FROM projects GROUP BY category').fetchall()
+    count_map = {r['category']: r['c'] for r in counts}
+    result = []
+    for c in cats:
+        result.append({
+            'name': c['name'],
+            'icon': c['icon'],
+            'count': count_map.get(c['name'], 0),
+            'label': t('category.' + c['name'], default=c['name'])
+        })
+    return jsonify(result)
+
+
+# ── VPS 公开 API ─────────────────────────────────────────────────────
+@app.route('/api/vps')
+def api_vps():
+    """返回所有 VPS 厂商及其套餐配置（公开）"""
+    db = get_db()
+    providers = db.execute(
+        'SELECT * FROM vps_providers ORDER BY sort_order ASC, id ASC').fetchall()
+    plans = db.execute(
+        'SELECT * FROM vps_plans ORDER BY sort_order ASC, id ASC').fetchall()
+    plan_map = {}
+    for pl in plans:
+        plan_map.setdefault(pl['provider_id'], []).append(dict(pl))
+    result = []
+    for p in providers:
+        d = dict(p)
+        d['plans'] = plan_map.get(p['id'], [])
+        result.append(d)
+    return jsonify(result)
+
+
+# ── VPS 管理 API ────────────────────────────────────────────────────
+@app.route('/api/vps/providers', methods=['POST'])
+@require_auth
+def api_create_provider():
+    data = request.get_json(silent=True) or request.form
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'missing_name'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO vps_providers (name, icon, color, tag, description, sort_order) '
+        'VALUES (?,?,?,?,?,?)',
+        (name, (data.get('icon') or '🖥️').strip(),
+         (data.get('color') or '#6366f1').strip(),
+         (data.get('tag') or '').strip(),
+         (data.get('description') or '').strip(),
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM vps_providers WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/vps/providers/<int:pid>', methods=['PUT'])
+@require_auth
+def api_update_provider(pid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM vps_providers WHERE id=?', (pid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE vps_providers SET name=?, icon=?, color=?, tag=?, description=?, sort_order=? '
+        'WHERE id=?',
+        ((data.get('name', row['name']) or '').strip(),
+         (data.get('icon', row['icon']) or '🖥️').strip(),
+         (data.get('color', row['color']) or '#6366f1').strip(),
+         (data.get('tag', row['tag']) or '').strip(),
+         (data.get('description', row['description']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), pid))
+    db.commit()
+    updated = db.execute('SELECT * FROM vps_providers WHERE id=?', (pid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/vps/providers/<int:pid>', methods=['DELETE'])
+@require_auth
+def api_delete_provider(pid):
+    db = get_db()
+    db.execute('DELETE FROM vps_plans WHERE provider_id=?', (pid,))
+    db.execute('DELETE FROM vps_providers WHERE id=?', (pid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/vps/plans', methods=['POST'])
+@require_auth
+def api_create_plan():
+    data = request.get_json(silent=True) or request.form
+    provider_id = int(data.get('provider_id') or 0)
+    if not provider_id:
+        return jsonify({'error': 'missing_provider'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO vps_plans (provider_id, name, group_name, cpu, ram, disk, bandwidth, traffic, price, features, buy_url, featured, sort_order) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        (provider_id, (data.get('name') or '').strip(),
+         (data.get('group_name') or '').strip(),
+         (data.get('cpu') or '').strip(),
+         (data.get('ram') or '').strip(),
+         (data.get('disk') or '').strip(),
+         (data.get('bandwidth') or '').strip(),
+         (data.get('traffic') or '').strip(),
+         (data.get('price') or '').strip(),
+         (data.get('features') or '').strip(),
+         (data.get('buy_url') or '').strip(),
+         1 if str(data.get('featured', '0')) in ('1', 'true', 'on') else 0,
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM vps_plans WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/vps/plans/<int:pid>', methods=['PUT'])
+@require_auth
+def api_update_plan(pid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM vps_plans WHERE id=?', (pid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    provider_id = int(data.get('provider_id', row['provider_id']) or 0)
+    if not provider_id:
+        return jsonify({'error': 'missing_provider'}), 400
+    db.execute(
+        'UPDATE vps_plans SET provider_id=?, name=?, group_name=?, cpu=?, ram=?, disk=?, bandwidth=?, traffic=?, price=?, '
+        'features=?, buy_url=?, featured=?, sort_order=? WHERE id=?',
+        (provider_id,
+         (data.get('name', row['name']) or '').strip(),
+         (data.get('group_name', row['group_name']) or '').strip(),
+         (data.get('cpu', row['cpu']) or '').strip(),
+         (data.get('ram', row['ram']) or '').strip(),
+         (data.get('disk', row['disk']) or '').strip(),
+         (data.get('bandwidth', row['bandwidth']) or '').strip(),
+         (data.get('traffic', row['traffic']) or '').strip(),
+         (data.get('price', row['price']) or '').strip(),
+         (data.get('features', row['features']) or '').strip(),
+         (data.get('buy_url', row['buy_url']) or '').strip(),
+         1 if str(data.get('featured', row['featured'])) in ('1', 'true', 'on') else 0,
+         int(data.get('sort_order', row['sort_order']) or 0), pid))
+    db.commit()
+    updated = db.execute('SELECT * FROM vps_plans WHERE id=?', (pid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/vps/plans/<int:pid>', methods=['DELETE'])
+@require_auth
+def api_delete_plan(pid):
+    db = get_db()
+    db.execute('DELETE FROM vps_plans WHERE id=?', (pid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+# ── 社交媒体公开 API ─────────────────────────────────────────────────
+@app.route('/api/social')
+def api_social():
+    """返回所有社交媒体链接（公开）"""
+    db = get_db()
+    links = db.execute(
+        'SELECT * FROM social_links ORDER BY sort_order ASC, id ASC').fetchall()
+    return jsonify([dict(l) for l in links])
+
+
+@app.route('/api/social', methods=['POST'])
+@require_auth
+def api_create_social():
+    data = request.get_json(silent=True) or request.form
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'missing_name'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO social_links (name, url, icon, color, description, sort_order) '
+        'VALUES (?,?,?,?,?,?)',
+        (name, (data.get('url') or '').strip(),
+         (data.get('icon') or '').strip(),
+         (data.get('color') or '#6366f1').strip(),
+         (data.get('description') or '').strip(),
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM social_links WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/social/<int:sid>', methods=['PUT'])
+@require_auth
+def api_update_social(sid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM social_links WHERE id=?', (sid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE social_links SET name=?, url=?, icon=?, color=?, description=?, sort_order=? '
+        'WHERE id=?',
+        ((data.get('name', row['name']) or '').strip(),
+         (data.get('url', row['url']) or '').strip(),
+         (data.get('icon', row['icon']) or '').strip(),
+         (data.get('color', row['color']) or '#6366f1').strip(),
+         (data.get('description', row['description']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), sid))
+    db.commit()
+    updated = db.execute('SELECT * FROM social_links WHERE id=?', (sid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/social/<int:sid>', methods=['DELETE'])
+@require_auth
+def api_delete_social(sid):
+    db = get_db()
+    db.execute('DELETE FROM social_links WHERE id=?', (sid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+# ── 联系页公开 API ──────────────────────────────────────────────────
+@app.route('/api/contact')
+def api_contact():
+    """返回联系页全部数据（公开）"""
+    db = get_db()
+    contacts = db.execute(
+        'SELECT * FROM contact_items ORDER BY sort_order ASC, id ASC').fetchall()
+    coops = db.execute(
+        'SELECT * FROM coop_items ORDER BY sort_order ASC, id ASC').fetchall()
+    platforms = db.execute(
+        'SELECT * FROM platform_items ORDER BY sort_order ASC, id ASC').fetchall()
+    return jsonify({
+        'contacts': [dict(c) for c in contacts],
+        'coops': [dict(c) for c in coops],
+        'platforms': [dict(p) for p in platforms],
+    })
+
+
+# ── 联系方式 CRUD ──
+@app.route('/api/contact/items', methods=['POST'])
+@require_auth
+def api_create_contact_item():
+    data = request.get_json(silent=True) or request.form
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'missing_name'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO contact_items (name, value, icon, color, href, qr_url, sort_order) '
+        'VALUES (?,?,?,?,?,?,?)',
+        (name, (data.get('value') or '').strip(),
+         (data.get('icon') or '📞').strip(),
+         (data.get('color') or '#6366f1').strip(),
+         (data.get('href') or '').strip(),
+         (data.get('qr_url') or '').strip(),
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM contact_items WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/contact/items/<int:cid>', methods=['PUT'])
+@require_auth
+def api_update_contact_item(cid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM contact_items WHERE id=?', (cid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE contact_items SET name=?, value=?, icon=?, color=?, href=?, qr_url=?, sort_order=? '
+        'WHERE id=?',
+        ((data.get('name', row['name']) or '').strip(),
+         (data.get('value', row['value']) or '').strip(),
+         (data.get('icon', row['icon']) or '📞').strip(),
+         (data.get('color', row['color']) or '#6366f1').strip(),
+         (data.get('href', row['href']) or '').strip(),
+         (data.get('qr_url', row['qr_url']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), cid))
+    db.commit()
+    updated = db.execute('SELECT * FROM contact_items WHERE id=?', (cid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/contact/items/<int:cid>', methods=['DELETE'])
+@require_auth
+def api_delete_contact_item(cid):
+    db = get_db()
+    row = db.execute('SELECT * FROM contact_items WHERE id=?', (cid,)).fetchone()
+    if row and row['qr_url'] and row['qr_url'].startswith('/uploads/qr/'):
+        try:
+            fpath = os.path.join(QR_DIR, os.path.basename(row['qr_url']))
+            if os.path.exists(fpath):
+                os.remove(fpath)
+        except Exception:
+            pass
+    db.execute('DELETE FROM contact_items WHERE id=?', (cid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/contact/qr/upload', methods=['POST'])
+@require_auth
+def api_upload_contact_qr():
+    """上传联系方式二维码 (multipart/form-data, 字段名 qr)"""
+    f = request.files.get('qr')
+    if not f or not f.filename:
+        return jsonify({'error': 'missing_file'}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_COVER_EXT:
+        return jsonify({'error': 'bad_type'}), 400
+    f.stream.seek(0, os.SEEK_END)
+    size = f.stream.tell()
+    f.stream.seek(0)
+    if size > MAX_COVER_SIZE:
+        return jsonify({'error': 'too_large'}), 413
+    try:
+        os.makedirs(QR_DIR, exist_ok=True)
+        img = Image.open(f.stream)
+        img.load()
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
+        # 二维码一般正方形，直接压缩到 600px
+        max_side = 600
+        w, h = img.size
+        if max(w, h) > max_side:
+            ratio = max_side / max(w, h)
+            img = img.resize((max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS)
+        has_alpha = img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info)
+        if has_alpha:
+            out_path = os.path.join(QR_DIR, uuid.uuid4().hex + '.png')
+            img.save(out_path, 'PNG', optimize=True)
+        else:
+            if img.mode != 'RGB':
+                img = img.convert('RGB')
+            out_path = os.path.join(QR_DIR, uuid.uuid4().hex + '.jpg')
+            img.save(out_path, 'JPEG', quality=85, optimize=True, progressive=True)
+        fname = os.path.basename(out_path)
+    except Exception:
+        try:
+            f.stream.seek(0)
+            fname = uuid.uuid4().hex + ext
+            f.save(os.path.join(QR_DIR, fname))
+        except Exception:
+            return jsonify({'error': 'save_failed'}), 500
+    return jsonify({'url': '/uploads/qr/' + fname})
+
+
+@app.route('/uploads/qr/<path:filename>')
+def serve_qr(filename):
+    """公开访问上传的二维码"""
+    return send_from_directory(QR_DIR, filename)
+
+
+# ── 合作类型 CRUD ──
+@app.route('/api/contact/coops', methods=['POST'])
+@require_auth
+def api_create_coop():
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO coop_items (icon, title, description, sort_order) '
+        'VALUES (?,?,?,?)',
+        ((data.get('icon') or '🤝').strip(),
+         (data.get('title') or '').strip(),
+         (data.get('description') or '').strip(),
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM coop_items WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/contact/coops/<int:cid>', methods=['PUT'])
+@require_auth
+def api_update_coop(cid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM coop_items WHERE id=?', (cid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE coop_items SET icon=?, title=?, description=?, sort_order=? WHERE id=?',
+        ((data.get('icon', row['icon']) or '🤝').strip(),
+         (data.get('title', row['title']) or '').strip(),
+         (data.get('description', row['description']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), cid))
+    db.commit()
+    updated = db.execute('SELECT * FROM coop_items WHERE id=?', (cid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/contact/coops/<int:cid>', methods=['DELETE'])
+@require_auth
+def api_delete_coop(cid):
+    db = get_db()
+    db.execute('DELETE FROM coop_items WHERE id=?', (cid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+# ── 其他平台 CRUD ──
+@app.route('/api/contact/platforms', methods=['POST'])
+@require_auth
+def api_create_platform():
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO platform_items (label, url, icon, sort_order) VALUES (?,?,?,?)',
+        ((data.get('label') or '').strip(),
+         (data.get('url') or '').strip(),
+         (data.get('icon') or '').strip(),
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM platform_items WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/contact/platforms/<int:pid>', methods=['PUT'])
+@require_auth
+def api_update_platform(pid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM platform_items WHERE id=?', (pid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE platform_items SET label=?, url=?, icon=?, sort_order=? WHERE id=?',
+        ((data.get('label', row['label']) or '').strip(),
+         (data.get('url', row['url']) or '').strip(),
+         (data.get('icon', row['icon']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), pid))
+    db.commit()
+    updated = db.execute('SELECT * FROM platform_items WHERE id=?', (pid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/contact/platforms/<int:pid>', methods=['DELETE'])
+@require_auth
+def api_delete_platform(pid):
+    db = get_db()
+    db.execute('DELETE FROM platform_items WHERE id=?', (pid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+# ── 个人头像 API ────────────────────────────────────────────────────
+@app.route('/api/avatar/upload', methods=['POST'])
+@require_auth
+def api_upload_avatar():
+    """上传圆形个人头像 (multipart/form-data, 字段名 avatar)"""
+    f = request.files.get('avatar')
+    if not f or not f.filename:
+        return jsonify({'error': 'missing_file'}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_COVER_EXT:
+        return jsonify({'error': 'bad_type'}), 400
+    f.stream.seek(0, os.SEEK_END)
+    size = f.stream.tell()
+    f.stream.seek(0)
+    if size > MAX_COVER_SIZE:
+        return jsonify({'error': 'too_large'}), 413
+    # 清理旧头像文件
+    old_url = get_setting('avatar_url', default='')
+    if old_url and old_url.startswith('/uploads/avatars/'):
+        try:
+            old_path = os.path.join(AVATAR_DIR, os.path.basename(old_url))
+            if os.path.exists(old_path):
+                os.remove(old_path)
+        except Exception:
+            pass
+    try:
+        os.makedirs(AVATAR_DIR, exist_ok=True)
+        fname = f"{uuid.uuid4().hex}{ext}"
+        img = Image.open(f.stream)
+        img.load()
+        try:
+            from PIL import ImageOps
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
+        # 正方形居中裁剪 + 缩小到 400px (头像用)
+        w, h = img.size
+        side = min(w, h)
+        left = (w - side) // 2
+        top = (h - side) // 2
+        img = img.crop((left, top, left + side, top + side))
+        if side > 400:
+            img = img.resize((400, 400), Image.LANCZOS)
+        has_alpha = img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info)
+        if has_alpha:
+            out_path = os.path.join(AVATAR_DIR, uuid.uuid4().hex + '.png')
+            img.save(out_path, 'PNG', optimize=True)
+        else:
+            if img.mode != 'RGB':
+                img = img.convert('RGB')
+            out_path = os.path.join(AVATAR_DIR, uuid.uuid4().hex + '.jpg')
+            img.save(out_path, 'JPEG', quality=85, optimize=True, progressive=True)
+        fname = os.path.basename(out_path)
+    except Exception:
+        try:
+            f.stream.seek(0)
+            f.save(os.path.join(AVATAR_DIR, fname))
+        except Exception:
+            return jsonify({'error': 'save_failed'}), 500
+    avatar_url = '/uploads/avatars/' + fname
+    set_setting('avatar_url', avatar_url)
+    return jsonify({'ok': True, 'url': avatar_url})
+
+
+@app.route('/uploads/avatars/<path:filename>')
+def serve_avatar(filename):
+    """公开访问上传的头像"""
+    return send_from_directory(AVATAR_DIR, filename)
+
+
+@app.route('/api/config')
+def api_config():
+    return jsonify({
+        'auth_enabled': is_auth_enabled(),
+        'version': APP_VERSION,
+        'title': '作品集 Showcase',
+        'site_title': get_setting('hero_title', default=''),
+        'site_subtitle': get_setting('hero_subtitle', default=''),
+        'avatar_url': get_setting('avatar_url', default=''),
+        'count': get_db().execute('SELECT COUNT(*) AS c FROM projects').fetchone()['c'],
+    })
+
+
+@app.route('/api/settings', methods=['GET'])
+@require_auth
+def api_get_settings():
+    return jsonify({
+        'hero_title': get_setting('hero_title', default=''),
+        'hero_subtitle': get_setting('hero_subtitle', default=''),
+        'navbar_icon': get_setting('navbar_icon', default=''),
+        'navbar_title': get_setting('navbar_title', default=''),
+        'custom_head': get_setting('custom_head', default=''),
+        'vps_title': get_setting('vps_title', default=''),
+        'vps_subtitle': get_setting('vps_subtitle', default=''),
+        'vps_notice': get_setting('vps_notice', default=''),
+        'social_title': get_setting('social_title', default=''),
+        'social_subtitle': get_setting('social_subtitle', default=''),
+        'social_notice': get_setting('social_notice', default=''),
+        'icp_beian': get_setting('icp_beian', default=''),
+        'gongan_beian': get_setting('gongan_beian', default=''),
+        'avatar_url': get_setting('avatar_url', default=''),
+    })
+
+
+@app.route('/api/settings', methods=['POST'])
+@require_auth
+def api_save_settings():
+    data = request.get_json(silent=True) or request.form
+    for key in ('hero_title', 'hero_subtitle', 'navbar_icon', 'navbar_title', 'custom_head',
+                'vps_title', 'vps_subtitle', 'vps_notice', 'social_title', 'social_subtitle',
+                'social_notice', 'icp_beian', 'gongan_beian', 'avatar_url'):
+        if key in data:
+            set_setting(key, (data.get(key) or '').strip())
+    return jsonify({
+        'ok': True,
+        'hero_title': get_setting('hero_title', default=''),
+        'hero_subtitle': get_setting('hero_subtitle', default=''),
+        'navbar_icon': get_setting('navbar_icon', default=''),
+        'navbar_title': get_setting('navbar_title', default=''),
+        'custom_head': get_setting('custom_head', default=''),
+        'vps_title': get_setting('vps_title', default=''),
+        'vps_subtitle': get_setting('vps_subtitle', default=''),
+        'vps_notice': get_setting('vps_notice', default=''),
+        'social_title': get_setting('social_title', default=''),
+        'social_subtitle': get_setting('social_subtitle', default=''),
+        'social_notice': get_setting('social_notice', default=''),
+        'icp_beian': get_setting('icp_beian', default=''),
+        'gongan_beian': get_setting('gongan_beian', default=''),
+        'avatar_url': get_setting('avatar_url', default=''),
+    })
+
+
+# ── 管理 API ──────────────────────────────────────────────────────────
+@app.route('/api/projects', methods=['POST'])
+@require_auth
+def api_create_project():
+    data = request.get_json(silent=True) or request.form
+    title = (data.get('title') or '').strip()
+    if not title:
+        return jsonify({'error': 'missing_title'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO projects (title, description, category, tutorial_url, tutorial2_url, github_url, youtube_url, bilibili_url, icon, color, featured, sort_order, cover_url, cover_rotate, cover_auto) '
+        'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        (title, (data.get('description') or '').strip(),
+         (data.get('category') or 'other').strip(),
+         (data.get('tutorial_url') or '').strip(),
+         (data.get('tutorial2_url') or '').strip(),
+         (data.get('github_url') or '').strip(),
+         (data.get('youtube_url') or '').strip(),
+         (data.get('bilibili_url') or '').strip(),
+         (data.get('icon') or '📦').strip(),
+         (data.get('color') or '#6366f1').strip(),
+         1 if str(data.get('featured', '0')) in ('1', 'true', 'on') else 0,
+         int(data.get('sort_order') or 0),
+         (data.get('cover_url') or '').strip(),
+         int(data.get('cover_rotate') or 0),
+         1 if str(data.get('cover_auto', '0')) in ('1', 'true', 'on') else 0))
+    db.commit()
+    pid = cur.lastrowid
+    row = db.execute('SELECT * FROM projects WHERE id=?', (pid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/projects/<int:pid>', methods=['PUT'])
+@require_auth
+def api_update_project(pid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM projects WHERE id=?', (pid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    title = (data.get('title') or row['title']).strip()
+    db.execute(
+        'UPDATE projects SET title=?, description=?, category=?, tutorial_url=?, tutorial2_url=?, github_url=?, youtube_url=?, '
+        'bilibili_url=?, icon=?, color=?, featured=?, sort_order=?, cover_url=?, cover_rotate=?, cover_auto=?, updated_at=datetime(\'now\',\'localtime\') WHERE id=?',
+        (title, (data.get('description', row['description']) or '').strip(),
+         (data.get('category', row['category']) or '').strip(),
+         (data.get('tutorial_url', row['tutorial_url']) or '').strip(),
+         (data.get('tutorial2_url', row['tutorial2_url']) or '').strip(),
+         (data.get('github_url', row['github_url']) or '').strip(),
+         (data.get('youtube_url', row['youtube_url']) or '').strip(),
+         (data.get('bilibili_url', row['bilibili_url']) or '').strip(),
+         (data.get('icon', row['icon']) or '📦').strip(),
+         (data.get('color', row['color']) or '#6366f1').strip(),
+         1 if str(data.get('featured', row['featured'])) in ('1', 'true', 'on') else 0,
+         int(data.get('sort_order', row['sort_order']) or 0),
+         (data.get('cover_url', row['cover_url']) or '').strip(),
+         int(data.get('cover_rotate', row['cover_rotate']) or 0),
+         1 if str(data.get('cover_auto', row['cover_auto'])) in ('1', 'true', 'on') else 0,
+         pid))
+    db.commit()
+    updated = db.execute('SELECT * FROM projects WHERE id=?', (pid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/projects/<int:pid>', methods=['DELETE'])
+@require_auth
+def api_delete_project(pid):
+    db = get_db()
+    row = db.execute('SELECT * FROM projects WHERE id=?', (pid,)).fetchone()
+    if row:
+        _cleanup_cover(row['cover_url'])
+        db.execute('DELETE FROM projects WHERE id=?', (pid,))
+        db.commit()
+    return jsonify({'ok': True})
+
+
+def _is_local_cover(url):
+    """判断 cover_url 是否为站点本地封面上传路径"""
+    return url.startswith('/uploads/covers/')
+
+
+def _cleanup_cover(cover_url):
+    """删除作品对应的本地封面上传文件"""
+    if not cover_url or not _is_local_cover(cover_url):
+        return False
+    fname = os.path.basename(cover_url)
+    fpath = os.path.join(COVERS_DIR, fname)
+    # 防路径穿越: 只处理 covers 目录下的文件
+    try:
+        real = os.path.realpath(fpath)
+        if os.path.commonpath([real, os.path.realpath(COVERS_DIR)]) == os.path.realpath(COVERS_DIR) \
+                and os.path.exists(real):
+            os.remove(real)
+            return True
+    except Exception:
+        return False
+    return False
+
+
+@app.route('/api/projects/<int:pid>/cover', methods=['POST'])
+@require_auth
+def api_upload_cover(pid):
+    """上传作品的本地封面图 (multipart/form-data, 字段名 cover)"""
+    db = get_db()
+    row = db.execute('SELECT * FROM projects WHERE id=?', (pid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    f = request.files.get('cover')
+    if not f or not f.filename:
+        return jsonify({'error': 'missing_file'}), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_COVER_EXT:
+        return jsonify({'error': 'bad_type'}), 400
+    f.stream.seek(0, os.SEEK_END)
+    size = f.stream.tell()
+    f.stream.seek(0)
+    if size > MAX_COVER_SIZE:
+        return jsonify({'error': 'too_large'}), 413
+    # 清掉旧封面文件
+    _cleanup_cover(row['cover_url'])
+    # 全新随机文件名，避免覆盖/注入
+    fname = f"{uuid.uuid4().hex}{ext}"
+    try:
+        os.makedirs(COVERS_DIR, exist_ok=True)
+        # PIL 压缩：缩放 + 转 JPEG（带透明通道保持 PNG），大幅减小体积
+        img = Image.open(f.stream)
+        img.load()
+        # EXIF 方向转正
+        try:
+            from PIL import ImageOps
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
+        # 最长边限制 1280px，保持宽高比
+        max_side = 1280
+        w, h = img.size
+        if max(w, h) > max_side:
+            ratio = max_side / max(w, h)
+            img = img.resize((max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS)
+        has_alpha = img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info)
+        if has_alpha:
+            out_path = os.path.join(COVERS_DIR, uuid.uuid4().hex + '.png')
+            img.save(out_path, 'PNG', optimize=True)
+        else:
+            if img.mode != 'RGB':
+                img = img.convert('RGB')
+            out_path = os.path.join(COVERS_DIR, uuid.uuid4().hex + '.jpg')
+            img.save(out_path, 'JPEG', quality=82, optimize=True, progressive=True)
+        fname = os.path.basename(out_path)
+    except Exception as e:
+        # PIL 处理失败（如非标准图片）退回原始保存
+        try:
+            f.stream.seek(0)
+            f.save(os.path.join(COVERS_DIR, fname))
+        except Exception:
+            return jsonify({'error': 'save_failed'}), 500
+    cover_url = '/uploads/covers/' + fname
+    db.execute('UPDATE projects SET cover_url=?, cover_auto=1, updated_at=datetime(\'now\',\'localtime\') WHERE id=?',
+               (cover_url, pid))
+    db.commit()
+    updated = db.execute('SELECT * FROM projects WHERE id=?', (pid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/uploads/covers/<path:filename>')
+def serve_cover(filename):
+    """公开访问上传的封面图"""
+    return send_from_directory(COVERS_DIR, filename)
+
+
+@app.route('/api/categories', methods=['POST'])
+@require_auth
+def api_create_category():
+    data = request.get_json(silent=True) or request.form
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'missing_name'}), 400
+    db = get_db()
+    try:
+        db.execute('INSERT INTO categories (name, icon) VALUES (?,?)',
+                   (name, (data.get('icon') or '📁').strip()))
+        db.commit()
+    except sqlite3.IntegrityError:
+        return jsonify({'error': 'exists'}), 409
+    row = db.execute("SELECT * FROM categories WHERE name=?", (name,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/categories/<name>', methods=['PUT'])
+@require_auth
+def api_update_category(name):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    new_icon = (data.get('icon') or '').strip()
+    new_name = (data.get('name') or name).strip()
+    # 若改分类名，同步 projects 里的旧分类名
+    if new_name != name:
+        db.execute('UPDATE projects SET category=? WHERE category=?', (new_name, name))
+    db.execute('UPDATE categories SET name=?, icon=? WHERE name=?',
+               (new_name, new_icon or '📁', name))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/categories/<name>', methods=['DELETE'])
+@require_auth
+def api_delete_category(name):
+    db = get_db()
+    db.execute('DELETE FROM categories WHERE name=?', (name,))
+    db.execute("UPDATE projects SET category='other' WHERE category=?", (name,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/account', methods=['GET'])
+@require_auth
+def api_account():
+    db = get_db()
+    user = db.execute('SELECT username FROM users ORDER BY id LIMIT 1').fetchone()
+    return jsonify({'username': user['username'] if user else ''})
+
+
+@app.route('/api/account', methods=['POST'])
+@require_auth
+def api_update_account():
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    user = db.execute('SELECT * FROM users ORDER BY id LIMIT 1').fetchone()
+    username = (data.get('username') or '').strip()
+    old_pw = data.get('old_password') or ''
+    new_pw = data.get('new_password') or ''
+    if username and username != user['username']:
+        try:
+            db.execute('UPDATE users SET username=? WHERE id=?', (username, user['id']))
+            session['username'] = username
+        except sqlite3.IntegrityError:
+            return jsonify({'error': 'username_exists'}), 409
+    if new_pw:
+        if not check_password_hash(user['password_hash'], old_pw):
+            return jsonify({'error': 'old_password_wrong'}), 400
+        db.execute('UPDATE users SET password_hash=? WHERE id=?',
+                   (generate_password_hash(new_pw), user['id']))
+    db.commit()
+    updated = db.execute('SELECT username FROM users ORDER BY id LIMIT 1').fetchone()
+    return jsonify({'ok': True, 'username': updated['username']})
+
+
+# ── TOTP 2FA 管理 API ────────────────────────────────────────────────
+@app.route('/api/2fa/status', methods=['GET'])
+@require_auth
+def api_2fa_status():
+    db = get_db()
+    user = db.execute('SELECT username, totp_secret FROM users ORDER BY id LIMIT 1').fetchone()
+    enabled = bool(user and user['totp_secret'])
+    return jsonify({'enabled': enabled, 'username': user['username'] if user else ''})
+
+
+@app.route('/api/2fa/setup', methods=['GET'])
+@require_auth
+def api_2fa_setup():
+    """生成 TOTP secret + otpauth URI + base64 二维码 (用于首次绑定)"""
+    db = get_db()
+    user = db.execute('SELECT * FROM users ORDER BY id LIMIT 1').fetchone()
+    if not user:
+        return jsonify({'error': 'not_found'}), 404
+    secret = user['totp_secret'] or pyotp.random_base32()  # 有则复用, 无则新建
+    db.execute("UPDATE users SET totp_secret=? WHERE id=?", (secret, user['id']))
+    db.commit()
+    uri = pyotp.TOTP(secret).provisioning_uri(
+        name=user['username'], issuer_name=TOTP_ISSUER)
+    # 生成二维码 (base64 data URL)
+    qr = qrcode.make(uri)
+    buf = io.BytesIO()
+    qr.save(buf, format='PNG')
+    qr_b64 = base64.b64encode(buf.getvalue()).decode()
+    return jsonify({
+        'secret': secret,
+        'uri': uri,
+        'qr': 'data:image/png;base64,' + qr_b64,
+    })
+
+
+@app.route('/api/2fa/enable', methods=['POST'])
+@require_auth
+def api_2fa_enable():
+    """验证一次性验证码后正式启用 2FA"""
+    db = get_db()
+    user = db.execute('SELECT * FROM users ORDER BY id LIMIT 1').fetchone()
+    if not user or not user['totp_secret']:
+        return jsonify({'error': 'no_secret'}), 400
+    code = (request.get_json(silent=True) or {}).get('code') or ''
+    if not pyotp.TOTP(user['totp_secret']).verify(code, valid_window=1):
+        return jsonify({'error': 'invalid_code'}), 400
+    # secret 已保存 (setup 阶段写入)，这里只需确认
+    return jsonify({'enabled': True, 'ok': True})
+
+
+@app.route('/api/2fa/disable', methods=['POST'])
+@require_auth
+def api_2fa_disable():
+    """禁用 2FA (需验证当前密码)"""
+    db = get_db()
+    user = db.execute('SELECT * FROM users ORDER BY id LIMIT 1').fetchone()
+    if not user:
+        return jsonify({'error': 'not_found'}), 404
+    pwd = (request.get_json(silent=True) or {}).get('password') or ''
+    if not check_password_hash(user['password_hash'], pwd):
+        return jsonify({'error': 'invalid_password'}), 400
+    db.execute("UPDATE users SET totp_secret='' WHERE id=?", (user['id'],))
+    db.commit()
+    if user['id'] == session.get('user_id'):
+        session.pop('_2fa_pending', None)
+    return jsonify({'enabled': False, 'ok': True})
+
+
+@app.route('/api/language', methods=['POST'])
+def api_language():
+    data = request.get_json(silent=True) or {}
+    lang = data.get('lang') or 'zh'
+    if lang in ('zh', 'en'):
+        session['language'] = lang
+    return jsonify({'ok': True})
+
+
+# ── 静态/健康检查 ─────────────────────────────────────────────────────
+@app.route('/health')
+def health():
+    return jsonify({'status': 'ok', 'version': APP_VERSION})
+
+
+# ── 启动时初始化数据库 (gunicorn 也会执行) ───────────────────────────
+with app.app_context():
+    init_db()
+
+
+if __name__ == '__main__':
+    with app.app_context():
+        init_db()
+    debug = os.environ.get('FLASK_DEBUG', '').lower() in ('1', 'true')
+    port = int(os.environ.get('PORT', 5200))
+    app.run(host='0.0.0.0', port=port, debug=debug)

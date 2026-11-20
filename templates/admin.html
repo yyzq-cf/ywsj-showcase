@@ -1,0 +1,1928 @@
+{% extends "base.html" %}
+{% block title %}{{ t('admin.title') }} · Showcase{% endblock %}
+{% block body %}
+<nav class="navbar">
+  <a href="/" class="nav-brand"><span class="logo" id="navLogoAdm">{{ navbar_icon or '🚀' }}</span><span id="navTitleAdm">{{ navbar_title or t('hero.title') }}</span></a>
+  <div class="nav-actions">
+    <div class="lang-switch" id="langSwitch">
+      <button data-lang="zh" class="lang-zh">中</button>
+      <button data-lang="en" class="lang-en">EN</button>
+    </div>
+    <button class="icon-btn" onclick="toggleTheme()"><span id="themeIcon">🌙</span></button>
+    <a href="/" class="icon-btn" title="Home">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+    </a>
+    <a href="/logout" class="icon-btn" title="{{ t('nav.logout') }}">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>
+    </a>
+    <a href="https://github.com/yyzq-cf" target="_blank" class="icon-btn" title="GitHub">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+    </a>
+  </div>
+</nav>
+
+<div class="admin-wrap">
+  <div class="admin-toolbar">
+    <h2>🛠️ {{ t('admin.title') }}</h2>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-ghost" onclick="openCatModal()">🗂️ {{ t('admin.add_category') }}</button>
+      <button class="btn btn-primary" onclick="openProjModal()">➕ {{ t('admin.add') }}</button>
+    </div>
+  </div>
+
+  <div style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap">
+    <button class="chip active" data-tab="projects" onclick="switchTab('projects')">📦 {{ t('nav.projects') }}</button>
+    <button class="chip" data-tab="categories" onclick="switchTab('categories')">🗂️ 分类</button>
+    <button class="chip" data-tab="vps" onclick="switchTab('vps')">🖥️ VPS推荐</button>
+    <button class="chip" data-tab="social" onclick="switchTab('social')">📱 社交媒体</button>
+    <button class="chip" data-tab="contact" onclick="switchTab('contact')">📬 联系</button>
+    <button class="chip" data-tab="account" onclick="switchTab('account')">👤 账号</button>
+    <button class="chip" data-tab="settings" onclick="switchTab('settings')">⚙️ 站点设置</button>
+  </div>
+
+  <!-- 项目管理 tab -->
+  <div class="tab-pane" id="tab-projects">
+    <div style="margin-bottom:14px">
+      <input type="text" id="adminSearch" placeholder="{{ t('search.placeholder') }}" style="width:100%;padding:11px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);outline:none">
+    </div>
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>#</th><th>{{ t('form.title') }}</th><th>{{ t('form.category') }}</th><th>链接</th><th>精选</th><th style="text-align:right">操作</th>
+        </tr>
+      </thead>
+      <tbody id="projRows"></tbody>
+    </table>
+    <div id="adminEmpty" class="empty-state" style="display:none"><div class="big-icon">📦</div><div>{{ t('admin.empty') }}</div></div>
+  </div>
+
+  <!-- 分类管理 tab -->
+  <div class="tab-pane" id="tab-categories" style="display:none">
+    <table class="admin-table">
+      <thead><tr><th>#</th><th>{{ t('form.icon') }}</th><th>名称</th><th style="text-align:right">操作</th></tr></thead>
+      <tbody id="catRows"></tbody>
+    </table>
+  </div>
+
+  <!-- VPS 管理 tab -->
+  <div class="tab-pane" id="tab-vps" style="display:none">
+    <div class="admin-toolbar">
+      <h2>🖥️ VPS 推荐管理</h2>
+      <button class="btn btn-primary" onclick="openProviderModal()">➕ 新增厂商</button>
+    </div>
+    <!-- VPS 页面信息设置 -->
+    <div class="auth-card" style="width:100%;max-width:720px;margin:0 0 20px;background:var(--card)">
+      <div class="auth-logo">📝</div>
+      <h2 style="text-align:center">VPS 页面信息</h2>
+      <p class="auth-sub">自定义 VPS 推荐页的标题、副标题与公告，留空则使用默认文案</p>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面标题</label>
+        <input type="text" id="vpsSetTitle" placeholder="留空用默认：VPS推荐">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面副标题</label>
+        <input type="text" id="vpsSetSubtitle" placeholder="留空用默认：博主自用，稳定可靠...">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>📢 页面公告</label>
+        <textarea id="vpsSetNotice" rows="3" style="resize:vertical" placeholder="留空则不显示公告。如：RackNerd 新年优惠低至 $21.99/年！"></textarea>
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="saveVpsPageInfo()">保存页面信息</button>
+    </div>
+    <div id="vpsProvidersList" style="display:grid;gap:14px"></div>
+  </div>
+
+  <!-- 社交媒体管理 tab -->
+  <div class="tab-pane" id="tab-social" style="display:none">
+    <div class="admin-toolbar">
+      <h2>📱 社交媒体管理</h2>
+      <button class="btn btn-primary" onclick="openSocialModal()">➕ 新增链接</button>
+    </div>
+    <!-- 社交页页面信息设置 -->
+    <div class="auth-card" style="width:100%;max-width:720px;margin:0 0 20px;background:var(--card)">
+      <div class="auth-logo">📝</div>
+      <h2 style="text-align:center">社交媒体页面信息</h2>
+      <p class="auth-sub">自定义社交媒体页的标题、副标题与公告，留空则使用默认文案</p>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面标题</label>
+        <input type="text" id="socialSetTitle" placeholder="留空用默认：社交媒体">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面副标题</label>
+        <input type="text" id="socialSetSubtitle" placeholder="留空用默认：在以下平台找到我...">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>📢 页面公告</label>
+        <textarea id="socialSetNotice" rows="3" style="resize:vertical" placeholder="留空则不显示公告。如：最新视频已发布！"></textarea>
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="saveSocialPageInfo()">保存页面信息</button>
+    </div>
+    <div id="socialLinksList" style="display:grid;gap:14px"></div>
+  </div>
+
+  <!-- 联系管理 tab -->
+  <div class="tab-pane" id="tab-contact" style="display:none">
+    <div class="admin-toolbar">
+      <h2>📬 联系页管理</h2>
+    </div>
+    <!-- 联系方式 -->
+    <div class="auth-card" style="width:100%;max-width:880px;margin:0 0 20px;background:var(--card)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:17px;font-weight:800">💬 联系方式</h2>
+        <button class="btn btn-primary btn-sm" onclick="openContactItemModal()">➕ 新增</button>
+      </div>
+      <div id="contactItemsList" style="display:grid;gap:10px"></div>
+    </div>
+    <!-- 合作类型 -->
+    <div class="auth-card" style="width:100%;max-width:880px;margin:0 0 20px;background:var(--card)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:17px;font-weight:800">🤝 合作类型</h2>
+        <button class="btn btn-primary btn-sm" onclick="openCoopModal()">➕ 新增</button>
+      </div>
+      <div id="coopItemsList" style="display:grid;gap:10px"></div>
+    </div>
+    <!-- 其他平台 -->
+    <div class="auth-card" style="width:100%;max-width:880px;margin:0 0 20px;background:var(--card)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:17px;font-weight:800">🌐 其他平台</h2>
+        <button class="btn btn-primary btn-sm" onclick="openPlatformModal()">➕ 新增</button>
+      </div>
+      <div id="platformItemsList" style="display:grid;gap:10px"></div>
+    </div>
+  </div>
+
+  <!-- 账号管理 tab -->
+  <div class="tab-pane" id="tab-account" style="display:none">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start">
+      <!-- 基础信息 & 改密码 -->
+      <div class="auth-card" style="width:100%;max-width:460px;margin:0;background:var(--card)">
+        <div class="auth-logo">👤</div>
+        <h2 style="text-align:center">账号设置</h2>
+        <div class="auth-field">
+          <label>{{ t('common.username') }}</label>
+          <input type="text" id="accUsername">
+        </div>
+        <div class="auth-field">
+          <label>{{ t('login.password') }} (新)</label>
+          <input type="password" id="accNewPw" placeholder="留空则不修改">
+        </div>
+        <div class="auth-field">
+          <label>{{ t('login.password') }} (当前)</label>
+          <input type="password" id="accOldPw" placeholder="修改密码时需要">
+        </div>
+        <button class="btn btn-primary" style="width:100%" onclick="saveAccount()">{{ t('admin.save') }}</button>
+      </div>
+      <!-- TOTP 2FA 设置 -->
+      <div class="auth-card" style="width:100%;max-width:460px;margin:0;background:var(--card)">
+        <div class="auth-logo">🔐</div>
+        <h2 style="text-align:center">两步验证 (2FA)</h2>
+        <p class="auth-sub">{{ t('login.2fa_note') }}</p>
+        <div id="twofaStatus" style="text-align:center;margin-bottom:14px"></div>
+        <!-- 未启用 -->
+        <div id="twofaOff" style="display:none">
+          <button class="btn btn-primary" style="width:100%" onclick="twofaSetup()">开启两步验证</button>
+        </div>
+        <!-- 设置中: 显示二维码 -->
+        <div id="twofaSetupPanel" style="display:none;text-align:center">
+          <div style="margin:12px auto 8px;width:200px;height:200px;border-radius:12px;overflow:hidden;border:1px solid var(--border)">
+            <img id="twofaQr" alt="QR" style="width:100%;height:100%;object-fit:contain">
+          </div>
+          <div style="font-size:13px;color:var(--muted);margin-bottom:6px">或用密钥手动添加</div>
+          <code id="twofaSecret" style="background:var(--card);padding:8px 12px;border-radius:8px;border:1px solid var(--border);user-select:all;display:inline-block;margin-bottom:14px"></code>
+          <div class="auth-field" style="text-align:left">
+            <label>输入身份验证器显示的 6 位验证码</label>
+            <input type="text" id="twofaVerifyCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="······" style="text-align:center;letter-spacing:6px;font-size:18px">
+          </div>
+          <button class="btn btn-primary" style="width:100%" onclick="twofaEnable()">确认启用</button>
+        </div>
+        <!-- 已启用 -->
+        <div id="twofaOn" style="display:none">
+          <div style="text-align:center;margin-bottom:14px;color:var(--success);font-size:15px;font-weight:600">✓ 已开启两步验证</div>
+          <div class="auth-field">
+            <label>输入当前密码以关闭两步验证</label>
+            <input type="password" id="twofaDisablePw" placeholder="当前密码">
+          </div>
+          <button class="btn btn-danger" style="width:100%" onclick="twofaDisable()">关闭两步验证</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 站点设置 tab -->
+  <div class="tab-pane" id="tab-settings" style="display:none">
+    <div class="auth-card" style="width:100%;max-width:520px;margin:0;background:var(--card)">
+      <div class="auth-logo">⚙️</div>
+      <h2 style="text-align:center">站点配置</h2>
+      <p class="auth-sub">自定义首页展示的标题与副标题，留空则使用默认文案</p>
+      <!-- 头像设置 -->
+      <div style="border-bottom:1px solid var(--border);margin-bottom:16px;padding-bottom:16px">
+        <div style="font-size:15px;font-weight:800;margin-bottom:10px">👤 个人头像</div>
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+          <div style="width:96px;height:96px;border-radius:50%;flex-shrink:0;background:var(--grad);padding:4px">
+            <img id="setAvatarPreview" src="" alt="头像" style="display:none;width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid var(--card)">
+            <div id="setAvatarPh" style="width:100%;height:100%;border-radius:50%;background:var(--card-hover);display:flex;align-items:center;justify-content:center;font-size:32px">👤</div>
+          </div>
+          <div style="flex:1;min-width:180px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input type="file" id="setAvatarFile" accept="image/*" style="display:none" onchange="uploadAvatar()">
+              <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('setAvatarFile').click()">📤 上传头像</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="clearAvatar()" id="setAvatarClearBtn" style="display:none">🗑️ 清除</button>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px">显示在首页大标题上方，自动裁剪为圆形。建议上传正方形图片，自动压缩到 400px。</div>
+          </div>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>左上角 Logo 图标 (emoji)</label>
+        <input type="text" id="setNavIcon" placeholder="留空用默认 🚀">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>左上角站点名称</label>
+        <input type="text" id="setNavTitle" placeholder="留空用默认">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>首页大标题</label>
+        <input type="text" id="setHeroTitle" placeholder="留空用默认（如：我的作品集）">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>首页副标题</label>
+        <input type="text" id="setHeroSubtitle" placeholder="留空用默认（如：过去六年，我分享过的每一个项目与经验）">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>🧩 自定义 Head 代码</label>
+        <textarea id="setCustomHead" rows="5" style="resize:vertical" placeholder="插入到所有页面 &lt;head&gt; 的代码，可用于：&#10;• 统计代码 (Umami / 百度 / 谷歌)</br>• 自定义 CSS / JS</br>• 第三方插件脚本&#10;例如：&#10;<!-- &lt;script&gt;...&lt;/script&gt; -->"></textarea>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">插入到所有页面（含首页/后台/登录页）的 &lt;head&gt; 区域，可放统计代码、自定义脚本、站点验证等。留空则不输出。</div>
+      </div>
+      <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px">
+        <div style="font-size:15px;font-weight:800;margin-bottom:10px">📜 备案信息</div>
+        <div class="field" style="margin-bottom:16px">
+          <label>ICP 备案号</label>
+          <input type="text" id="setIcpBeian" placeholder="如：京ICP备12345678号-1" style="width:100%">
+        </div>
+        <div class="field" style="margin-bottom:16px">
+          <label>公安备案号</label>
+          <input type="text" id="setGonganBeian" placeholder="如：京公网安备11000002000001号" style="width:100%">
+        </div>
+        <div style="font-size:12px;color:var(--muted)">填写后显示在首页/VPS/社交媒体页页脚。ICP 备案号自动链接到工信部官网，公安备案号链接到全国互联网安全管理服务平台。留空则不显示。</div>
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="saveSettings()">{{ t('admin.save') }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- 项目表单弹窗 -->
+<div class="modal-overlay" id="projModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="projModalTitle">➕ {{ t('admin.add') }}</div>
+      <button class="modal-close" onclick="closeProjModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field">
+          <label>{{ t('form.title') }} *</label>
+          <input type="text" id="pTitle" placeholder="{{ t('form.title_ph') }}">
+        </div>
+        <div class="field">
+          <label>{{ t('form.description') }}</label>
+          <textarea id="pDesc" placeholder="{{ t('form.description_ph') }}"></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>{{ t('form.category') }}</label>
+            <select id="pCat"></select>
+          </div>
+          <div class="field">
+                    <label>{{ t('form.icon') }}</label>
+                    <div class="icon-pick">
+                      <input type="text" id="pIcon" placeholder="🚀" maxlength="4">
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('pIcon')">🎨</button>
+                    </div>
+                  </div>
+                </div>
+                <!-- 封面配置 -->
+                <div class="cover-block">
+                  <label class="cover-label">🖼️ {{ t('form.cover') }}</label>
+                  <div class="cover-preview" id="pCoverPreview">
+                    <div class="cover-ph" id="pCoverPh">📦</div>
+                  </div>
+                  <div class="cover-controls">
+                    <div class="field">
+                      <label>{{ t('form.cover_url') }}</label>
+                      <input type="url" id="pCoverUrl" placeholder="{{ t('form.cover_url_ph') }}" oninput="previewCover()">
+                    </div>
+                    <div class="cover-upload-row">
+                      <label class="btn btn-ghost btn-sm" style="cursor:pointer">
+                        ⬆️ {{ t('form.cover_upload') }}
+                        <input type="file" id="pCoverFile" accept="image/*" style="display:none" onchange="uploadCover()">
+                      </label>
+                      <button type="button" class="btn btn-danger btn-sm" id="pCoverClearBtn" onclick="clearCover()" style="display:none">{{ t('form.cover_clear') }}</button>
+                    </div>
+                    <div class="field-row">
+                      <div class="field">
+                        <label>{{ t('form.cover_rotate') }} <span id="pRotateVal">0°</span></label>
+                        <input type="range" id="pCoverRotate" min="0" max="360" value="0" oninput="document.getElementById('pRotateVal').textContent=this.value+'°';previewCover()">
+                      </div>
+                      <div class="field">
+                        <label>&nbsp;</label>
+                        <input type="number" id="pCoverRotateNum" value="0" min="0" max="360" oninput="document.getElementById('pCoverRotate').value=this.value;document.getElementById('pRotateVal').textContent=this.value+'°';previewCover()">
+                      </div>
+                    </div>
+                    <label class="checkbox-line">
+                      <input type="checkbox" id="pCoverAuto"> <span>{{ t('form.cover_auto') }}</span>
+                    </label>
+                  </div>
+                </div>
+        <div class="field">
+          <label>{{ t('form.tutorial_url') }} <span style="color:var(--muted);font-size:0.8rem">(1)</span></label>
+          <input type="url" id="pTutorial" placeholder="{{ t('form.tutorial_ph') }}">
+        </div>
+        <div class="field">
+          <label>{{ t('form.tutorial_url') }} <span style="color:var(--muted);font-size:0.8rem">(2)</span></label>
+          <input type="url" id="pTutorial2" placeholder="第二个图文教程地址（可选）">
+        </div>
+        <div class="field">
+          <label>🐙 GitHub 地址</label>
+          <input type="url" id="pGithub" placeholder="如：https://github.com/yyzq-cf/xxx">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>{{ t('form.youtube_url') }}</label>
+            <input type="url" id="pYt" placeholder="{{ t('form.youtube_ph') }}">
+          </div>
+          <div class="field">
+            <label>{{ t('form.bilibili_url') }}</label>
+            <input type="url" id="pBili" placeholder="{{ t('form.bilibili_ph') }}">
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field" id="pColorField">
+            <label>{{ t('form.color') }}</label>
+            <div class="color-input">
+              <input type="color" id="pColor" value="#6366f1">
+              <input type="text" id="pColorHex" value="#6366f1" maxlength="7" oninput="document.getElementById('pColor').value=this.value">
+            </div>
+          </div>
+          <div class="field">
+            <label>{{ t('form.sort_order') }}</label>
+            <input type="number" id="pSort" value="0" min="0">
+          </div>
+        </div>
+        <label class="checkbox-line">
+          <input type="checkbox" id="pFeatured"> <span>{{ t('form.featured') }} ✨</span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeProjModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveProj()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 分类表单弹窗 -->
+<div class="modal-overlay" id="catModal">
+  <div class="modal">
+    <div class="modal-head"><div style="font-size:20px;font-weight:800" id="catModalTitle">🗂️ {{ t('admin.add_category') }}</div><button class="modal-close" onclick="closeCatModal()">✕</button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>{{ t('form.icon') }}</label>
+            <div class="icon-pick">
+              <input type="text" id="cIcon" placeholder="📁" maxlength="4">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('cIcon')">🎨</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>名称 (英文key，如 video)</label>
+            <input type="text" id="cName" placeholder="video" ${editingCat ? '' : ''}>
+          </div>
+        </div>
+        <div style="color:var(--muted);font-size:12px">名称用于匹配分类，对应 i18n 翻译 key (category.名称)</div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeCatModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveCat()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- VPS 厂商弹窗 -->
+<div class="modal-overlay" id="vpsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="vpsModalTitle">➕ 新增厂商</div>
+      <button class="modal-close" onclick="closeProviderModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>厂商名称 *</label>
+            <input type="text" id="vpName" placeholder="如：RackNerd / 搬瓦工">
+          </div>
+          <div class="field">
+            <label>图标</label>
+            <div class="icon-pick">
+              <input type="text" id="vpIcon" placeholder="🖥️" maxlength="4">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('vpIcon')">🎨</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>主题色</label>
+            <div class="color-input">
+              <input type="color" id="vpColor" value="#6366f1">
+              <input type="text" id="vpColorHex" value="#6366f1" maxlength="7" oninput="document.getElementById('vpColor').value=this.value">
+            </div>
+          </div>
+          <div class="field">
+            <label>标签 (如：最推荐 / CN2 GIA)</label>
+            <input type="text" id="vpTag" placeholder="最推荐">
+          </div>
+        </div>
+        <div class="field">
+          <label>简介</label>
+          <input type="text" id="vpDesc" placeholder="一句话介绍这个厂商">
+        </div>
+        <div class="field">
+          <label>排序 (数字越小越靠前)</label>
+          <input type="number" id="vpSort" value="0" min="0">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeProviderModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveProvider()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- VPS 套餐弹窗 -->
+<div class="modal-overlay" id="planModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="planModalTitle">➕ 新增套餐</div>
+      <button class="modal-close" onclick="closePlanModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field">
+          <label>所属厂商 *</label>
+          <select id="plProvider"></select>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>套餐名</label><input type="text" id="plName" placeholder="如：标配版 / CN2 GIA"></div>
+          <div class="field"><label>价格</label><input type="text" id="plPrice" placeholder="$21.99/年 或 22元/月"></div>
+        </div>
+        <div class="field">
+          <label>分组 (选填，同分组会合并展示)</label>
+          <input type="text" id="plGroup" placeholder="如：🇭🇰 香港VPS (BGP普通)">
+        </div>
+        <div class="field-row">
+          <div class="field"><label>CPU</label><input type="text" id="plCpu" placeholder="1x vCPU"></div>
+          <div class="field"><label>RAM</label><input type="text" id="plRam" placeholder="1G"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>硬盘</label><input type="text" id="plDisk" placeholder="20GB SSD"></div>
+          <div class="field"><label>带宽</label><input type="text" id="plBandwidth" placeholder="1Gbps"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>月流量</label><input type="text" id="plTraffic" placeholder="3TB"></div>
+          <div class="field"><label>排序</label><input type="number" id="plSort" value="0" min="0"></div>
+        </div>
+        <div class="field">
+          <label>🔗 购买链接 (你的 Aff 链接)</label>
+          <input type="url" id="plBuyUrl" placeholder="https://my.racknerd.com/aff.php?aff=xxx&pid=xxx">
+        </div>
+        <div class="field">
+          <label>特色功能 (逗号分隔)</label>
+          <input type="text" id="plFeatures" placeholder="稳定性极佳, 支持支付宝">
+        </div>
+        <label class="checkbox-line">
+          <input type="checkbox" id="plFeatured"> <span>⭐ 推荐套餐</span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closePlanModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="savePlan()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 社交媒体链接弹窗 -->
+<div class="modal-overlay" id="socialModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="socialModalTitle">➕ 新增链接</div>
+      <button class="modal-close" onclick="closeSocialModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>平台名称 *</label>
+            <input type="text" id="socName" placeholder="如：B站 / YouTube / GitHub">
+          </div>
+          <div class="field">
+            <label>图标</label>
+            <div class="icon-pick">
+              <input type="text" id="socIcon" placeholder="emoji 或图片URL" maxlength="200">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('socIcon')">🎨</button>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>🔗 链接地址</label>
+          <input type="url" id="socUrl" placeholder="https://space.bilibili.com/xxx">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>主题色</label>
+            <div class="color-input">
+              <input type="color" id="socColor" value="#6366f1">
+              <input type="text" id="socColorHex" value="#6366f1" maxlength="7" oninput="document.getElementById('socColor').value=this.value">
+            </div>
+          </div>
+          <div class="field">
+            <label>排序 (数字越小越靠前)</label>
+            <input type="number" id="socSort" value="0" min="0">
+          </div>
+        </div>
+        <div class="field">
+          <label>一句话介绍</label>
+          <input type="text" id="socDesc" placeholder="如：国内视频平台 / 技术教程 / 开源项目">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeSocialModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveSocial()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 联系方式弹窗 -->
+<div class="modal-overlay" id="contactItemModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="contactItemModalTitle">➕ 新增联系方式</div>
+      <button class="modal-close" onclick="closeContactItemModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>名称 *</label>
+            <input type="text" id="ciName" placeholder="如：微信 / 邮箱 / Telegram">
+          </div>
+          <div class="field">
+            <label>图标</label>
+            <div class="icon-pick">
+              <input type="text" id="ciIcon" placeholder="💬" maxlength="4">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('ciIcon')">🎨</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>展示值</label>
+            <input type="text" id="ciValue" placeholder="如：lylXXXXXXXX / XXXXXXXX@qq.com">
+          </div>
+          <div class="field">
+            <label>主题色</label>
+            <div class="color-input">
+              <input type="color" id="ciColor" value="#6366f1">
+              <input type="text" id="ciColorHex" value="#6366f1" maxlength="7" oninput="document.getElementById('ciColor').value=this.value">
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>🔗 跳转链接 (选填)</label>
+          <input type="url" id="ciHref" placeholder="如：https://t.me/xxx 或 mailto:xxx@qq.com">
+        </div>
+        <div class="field">
+          <label>📷 二维码 (选填)</label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <input type="text" id="ciQrUrl" placeholder="https://图片地址 或点上传" style="flex:1;min-width:160px" oninput="previewCiQr()">
+            <input type="file" id="ciQrFile" accept="image/*" style="display:none" onchange="uploadCiQr()">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('ciQrFile').click()">📤 上传</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="clearCiQr()" id="ciQrClearBtn" style="display:none">🗑️</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+            <div style="width:56px;height:56px;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--card-hover);display:flex;align-items:center;justify-content:center">
+              <img id="ciQrPreview" src="" alt="二维码预览" style="display:none;width:100%;height:100%;object-fit:contain">
+              <span id="ciQrPh" style="font-size:22px">📷</span>
+            </div>
+            <span style="font-size:12px;color:var(--muted)">上传后页面显示「📷 扫码」按钮，点击弹窗查看二维码</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>排序 (数字越小越靠前)</label>
+          <input type="number" id="ciSort" value="0" min="0">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeContactItemModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveContactItem()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 合作类型弹窗 -->
+<div class="modal-overlay" id="coopModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="coopModalTitle">➕ 新增合作类型</div>
+      <button class="modal-close" onclick="closeCoopModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>图标</label>
+            <div class="icon-pick">
+              <input type="text" id="cpIcon" placeholder="🤝" maxlength="4">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('cpIcon')">🎨</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>标题 *</label>
+            <input type="text" id="cpTitle" placeholder="如：视频内容">
+          </div>
+        </div>
+        <div class="field">
+          <label>描述</label>
+          <input type="text" id="cpDesc" placeholder="如：产品测评、教程植入、品牌推广">
+        </div>
+        <div class="field">
+          <label>排序 (数字越小越靠前)</label>
+          <input type="number" id="cpSort" value="0" min="0">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeCoopModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveCoop()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 其他平台弹窗 -->
+<div class="modal-overlay" id="platformModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="platformModalTitle">➕ 新增平台</div>
+      <button class="modal-close" onclick="closePlatformModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>名称 *</label>
+            <input type="text" id="pfLabel" placeholder="如：个人博客 / GitHub">
+          </div>
+          <div class="field">
+            <label>图标</label>
+            <input type="text" id="pfIcon" placeholder="🌐" maxlength="4">
+          </div>
+        </div>
+        <div class="field">
+          <label>🔗 链接</label>
+          <input type="url" id="pfUrl" placeholder="https://...">
+        </div>
+        <div class="field">
+          <label>排序 (数字越小越靠前)</label>
+          <input type="number" id="pfSort" value="0" min="0">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closePlatformModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="savePlatform()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 图标选择器 -->
+<div class="modal-overlay" id="iconModal">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800">🎨 {{ t('form.icon') }}</div>
+      <button class="modal-close" onclick="closeIconPicker()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="text" id="iconSearch" placeholder="🔍 搜索图标…" style="width:100%;padding:11px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);outline:none;margin-bottom:14px" oninput="renderIconGrid()">
+      <div class="icon-grid" id="iconGrid"></div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeIconPicker()">{{ t('admin.cancel') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="footer"><p>Showcase Admin · v{{ APP_VERSION }}</p></footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let editingId = null;      // 编辑中的项目id
+let editingCat = null;     // 编辑中的分类名
+let cats = [];
+let allProjects = [];
+
+// 语言切换
+document.querySelectorAll('#langSwitch button').forEach(b => {
+  b.classList.toggle('active', b.dataset.lang === I18N.lang);
+  b.onclick = () => {
+    I18N.setLang(b.dataset.lang);
+    fetch('/api/language', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({lang: b.dataset.lang}) })
+      .then(() => location.reload());
+  };
+});
+
+function switchTab(t) {
+  document.querySelectorAll('.chip[data-tab]').forEach(c => c.classList.toggle('active', c.dataset.tab === t));
+  ['projects','categories','vps','social','contact','account','settings'].forEach(x => {
+    document.getElementById('tab-' + x).style.display = (x === t) ? 'block' : 'none';
+  });
+  if (t === 'projects') renderProjects();
+  if (t === 'categories') renderCats();
+  if (t === 'vps') loadVpsAdmin();
+  if (t === 'social') loadSocialAdmin();
+  if (t === 'contact') loadContactAdmin();
+  if (t === 'account') loadAccount();
+  if (t === 'settings') loadSettings();
+}
+
+// ── 站点设置 ──
+function renderAvatarPreview(url) {
+  const img = document.getElementById('setAvatarPreview');
+  const ph = document.getElementById('setAvatarPh');
+  const clearBtn = document.getElementById('setAvatarClearBtn');
+  if (url) {
+    img.src = url;
+    img.style.display = 'block';
+    ph.style.display = 'none';
+    clearBtn.style.display = 'inline-block';
+  } else {
+    img.style.display = 'none';
+    img.src = '';
+    ph.style.display = 'flex';
+    clearBtn.style.display = 'none';
+  }
+}
+async function uploadAvatar() {
+  const fileInput = document.getElementById('setAvatarFile');
+  const file = fileInput.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('avatar', file);
+  try {
+    const res = await fetch('/api/avatar/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.url) throw new Error(data.error || 'upload failed');
+    renderAvatarPreview(data.url);
+    Toast.success('头像已上传');
+  } catch (e) {
+    Toast.error(I18N.t('common.error'));
+  } finally {
+    fileInput.value = '';
+  }
+}
+async function clearAvatar() {
+  if (!confirm('确定清除头像？')) return;
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ avatar_url: '' })
+    });
+    if (!res.ok) throw new Error();
+    renderAvatarPreview('');
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function loadSettings() {
+  const res = await fetch('/api/settings');
+  const d = await res.json();
+  document.getElementById('setNavIcon').value = d.navbar_icon || '';
+  document.getElementById('setNavTitle').value = d.navbar_title || '';
+  document.getElementById('setHeroTitle').value = d.hero_title || '';
+  document.getElementById('setHeroSubtitle').value = d.hero_subtitle || '';
+  document.getElementById('setCustomHead').value = d.custom_head || '';
+  document.getElementById('setIcpBeian').value = d.icp_beian || '';
+  document.getElementById('setGonganBeian').value = d.gongan_beian || '';
+  renderAvatarPreview(d.avatar_url || '');
+}
+async function saveSettings() {
+  const data = {
+    navbar_icon: document.getElementById('setNavIcon').value,
+    navbar_title: document.getElementById('setNavTitle').value,
+    hero_title: document.getElementById('setHeroTitle').value,
+    hero_subtitle: document.getElementById('setHeroSubtitle').value,
+    custom_head: document.getElementById('setCustomHead').value,
+    icp_beian: document.getElementById('setIcpBeian').value,
+    gongan_beian: document.getElementById('setGonganBeian').value,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) Toast.success(I18N.t('common.saved'));
+  else Toast.error(I18N.t('common.error'));
+}
+
+// ── 项目 ──
+async function loadProjects() {
+  const res = await fetch('/api/projects');
+  allProjects = await res.json();
+  renderProjects();
+}
+function renderProjects() {
+  const q = (document.getElementById('adminSearch').value || '').toLowerCase();
+  const list = allProjects.filter(p => !q || (p.title||'').toLowerCase().includes(q));
+  const tbody = document.getElementById('projRows');
+  document.getElementById('adminEmpty').style.display = list.length ? 'none' : 'block';
+  tbody.innerHTML = list.map(p => `
+    <tr>
+      <td>${p.id}</td>
+      <td><div class="proj"><span class="picon">${p.icon || '📦'}</span><span class="ptitle">${escapeHtml(p.title)}</span></div></td>
+      <td><span class="cat-tag">${catLabel(p.category)}</span></td>
+      <td><div class="link-dots">${adminLinkDots(p)}</div></td>
+      <td>${p.featured ? '<span class="badge-feat">✨</span>' : '—'}</td>
+      <td><div class="actions">
+        <button class="btn btn-ghost btn-sm" onclick="editProj(${p.id})">✏️ {{ t('admin.edit') }}</button>
+        <button class="btn btn-danger btn-sm" onclick="delProj(${p.id})">🗑️</button>
+      </div></td>
+    </tr>`).join('');
+}
+// 后台列表链接标识 (品牌小图标 + tooltip)
+function adminLinkDots(p) {
+  const items = [
+    { k: 'github_url', c: 'gh', t: 'GitHub' },
+    { k: 'youtube_url', c: 'yt', t: 'YouTube' },
+    { k: 'bilibili_url', c: 'bili', t: 'B站' },
+    { k: 'tutorial_url', c: 'doc', t: '图文' },
+  ];
+  return items.filter(i => p[i.k]).map(i => `
+    <span class="ldot ${i.c}" title="${i.t}">${adminBrandIcon(i.c)}</span>`).join('')
+    || '<span style="color:var(--muted);font-size:12px">—</span>';
+}
+function adminBrandIcon(c) {
+  const I = {
+    gh: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>`,
+    yt: `<svg viewBox="0 0 24 24" fill="#FF0000"><path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z"/></svg>`,
+    bili: `<svg viewBox="0 0 24 24" fill="#00A1D6"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z"/></svg>`,
+    doc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+  };
+  return I[c] || '';
+}
+document.getElementById('adminSearch').addEventListener('input', renderProjects);
+
+async function openProjModal(id) {
+  editingId = id || null;
+  document.getElementById('projModalTitle').textContent = id ? '✏️ ' + I18N.t('admin.edit') : '➕ ' + I18N.t('admin.add');
+  // 填充分类下拉
+  await loadCats();
+  document.getElementById('pCat').innerHTML = cats.map(c =>
+    `<option value="${c.name}">${c.icon} ${c.label}</option>`).join('')
+    if (!id) {
+    ['pTitle','pDesc','pTutorial','pTutorial2','pGithub','pYt','pBili'].forEach(x => document.getElementById(x).value = '');
+    document.getElementById('pIcon').value = '🚀';
+    document.getElementById('pColor').value = '#6366f1';
+    document.getElementById('pColorHex').value = '#6366f1';
+    document.getElementById('pSort').value = '0';
+    document.getElementById('pFeatured').checked = false;
+    // 封面重置
+    document.getElementById('pCoverUrl').value = '';
+    document.getElementById('pCoverRotate').value = '0';
+    document.getElementById('pCoverRotateNum').value = '0';
+    document.getElementById('pRotateVal').textContent = '0°';
+    document.getElementById('pCoverAuto').checked = false;
+    document.getElementById('pCoverClearBtn').style.display = 'none';
+    document.getElementById('pCoverFile').value = '';
+    renderCoverPreview();
+  } else {
+    const p = allProjects.find(x => x.id === id);
+    document.getElementById('pTitle').value = p.title || '';
+    document.getElementById('pDesc').value = p.description || '';
+    document.getElementById('pCat').value = p.category || 'other';
+    document.getElementById('pTutorial').value = p.tutorial_url || '';
+    document.getElementById('pTutorial2').value = p.tutorial2_url || '';
+    document.getElementById('pGithub').value = p.github_url || '';
+    document.getElementById('pYt').value = p.youtube_url || '';
+    document.getElementById('pBili').value = p.bilibili_url || '';
+    document.getElementById('pIcon').value = p.icon || '📦';
+    document.getElementById('pColor').value = p.color || '#6366f1';
+    document.getElementById('pColorHex').value = p.color || '#6366f1';
+    document.getElementById('pSort').value = p.sort_order || 0;
+    document.getElementById('pFeatured').checked = !!p.featured;
+    // 封面回填
+    document.getElementById('pCoverUrl').value = p.cover_url || '';
+    const rot = parseInt(p.cover_rotate) || 0;
+    document.getElementById('pCoverRotate').value = rot;
+    document.getElementById('pCoverRotateNum').value = rot;
+    document.getElementById('pRotateVal').textContent = rot + '°';
+    document.getElementById('pCoverAuto').checked = !!p.cover_auto;
+    document.getElementById('pCoverClearBtn').style.display = p.cover_url ? 'inline-flex' : 'none';
+    document.getElementById('pCoverFile').value = '';
+    renderCoverPreview();
+  }
+  document.getElementById('projModal').classList.add('open');
+  // 自动聚焦
+  setTimeout(() => document.getElementById('pTitle').focus(), 100);
+}
+function closeProjModal() { document.getElementById('projModal').classList.remove('open'); }
+
+// ── 封面预览/上传/清除 ──
+function renderCoverPreview() {
+  const url = document.getElementById('pCoverUrl').value.trim();
+  const rot = parseInt(document.getElementById('pCoverRotate').value) || 0;
+  const ph = document.getElementById('pCoverPh');
+  if (url) {
+    ph.innerHTML = `<img src="${escapeAttr(url)}" alt="" style="transform:rotate(${rot}deg)" onerror="this.style.display='none'">`;
+  } else {
+    ph.innerHTML = '📦';
+  }
+}
+function previewCover() { renderCoverPreview(); }
+async function uploadCover() {
+  const f = document.getElementById('pCoverFile');
+  if (!f.files || !f.files[0]) return;
+  const pid = editingId;
+  if (!pid) { Toast.error('请先保存项目，再上传封面'); return; }
+  const fd = new FormData();
+  fd.append('cover', f.files[0]);
+  const res = await fetch(`/api/projects/${pid}/cover`, { method: 'POST', body: fd });
+  if (res.ok) {
+    const d = await res.json();
+    document.getElementById('pCoverUrl').value = d.cover_url || '';
+    document.getElementById('pCoverClearBtn').style.display = 'inline-flex';
+    document.getElementById('pCoverAuto').checked = true;
+    renderCoverPreview();
+    Toast.success(I18N.t('common.saved'));
+  } else {
+    const e = await res.json().catch(() => ({}));
+    if (e.error === 'too_large') Toast.error('图片过大 (最大10MB)');
+    else if (e.error === 'bad_type') Toast.error('仅支持 png/jpg/gif/webp/svg');
+    else Toast.error(I18N.t('common.error'));
+  }
+}
+function clearCover() {
+  document.getElementById('pCoverUrl').value = '';
+  document.getElementById('pCoverClearBtn').style.display = 'none';
+  renderCoverPreview();
+}
+
+async function saveProj() {
+  const data = {
+    title: document.getElementById('pTitle').value,
+    description: document.getElementById('pDesc').value,
+    category: document.getElementById('pCat').value,
+    tutorial_url: document.getElementById('pTutorial').value,
+    tutorial2_url: document.getElementById('pTutorial2').value,
+    github_url: document.getElementById('pGithub').value,
+    youtube_url: document.getElementById('pYt').value,
+    bilibili_url: document.getElementById('pBili').value,
+    icon: document.getElementById('pIcon').value || '📦',
+    color: document.getElementById('pColorHex').value || '#6366f1',
+    featured: document.getElementById('pFeatured').checked ? 1 : 0,
+    sort_order: document.getElementById('pSort').value || 0,
+    cover_url: document.getElementById('pCoverUrl').value.trim(),
+    cover_rotate: parseInt(document.getElementById('pCoverRotateNum').value) || 0,
+    cover_auto: document.getElementById('pCoverAuto').checked ? 1 : 0,
+  };
+  if (!data.title) { Toast.error('请输入项目名称'); return; }
+  const url = editingId ? `/api/projects/${editingId}` : '/api/projects';
+  const method = editingId ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closeProjModal();
+    loadProjects(); loadCats();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+
+async function editProj(id) { openProjModal(id); }
+
+async function delProj(id) {
+  if (!confirm(I18N.t('admin.confirm_delete'))) return;
+  const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+  if (res.ok) { loadProjects(); loadCats(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── VPS 管理 ──
+let vpsProviders = [];
+let editingProvider = null;   // 编辑中的厂商id
+let editingPlan = null;       // 编辑中的套餐id
+
+async function loadVpsAdmin() {
+  const res = await fetch('/api/vps');
+  vpsProviders = await res.json();
+  renderVpsAdmin();
+  loadVpsPageInfo();
+}
+
+// ── VPS 页面信息设置 ──
+async function loadVpsPageInfo() {
+  try {
+    const res = await fetch('/api/settings');
+    const d = await res.json();
+    document.getElementById('vpsSetTitle').value = d.vps_title || '';
+    document.getElementById('vpsSetSubtitle').value = d.vps_subtitle || '';
+    document.getElementById('vpsSetNotice').value = d.vps_notice || '';
+  } catch (e) { /* 静默 */ }
+}
+async function saveVpsPageInfo() {
+  const data = {
+    vps_title: document.getElementById('vpsSetTitle').value,
+    vps_subtitle: document.getElementById('vpsSetSubtitle').value,
+    vps_notice: document.getElementById('vpsSetNotice').value,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) Toast.success(I18N.t('common.saved'));
+  else Toast.error(I18N.t('common.error'));
+}
+function renderVpsAdmin() {
+  const wrap = document.getElementById('vpsProvidersList');
+  if (!vpsProviders.length) {
+    wrap.innerHTML = '<div class="empty-state"><div class="big-icon">🖥️</div><div>暂无厂商，点击「新增厂商」开始</div></div>';
+    return;
+  }
+  wrap.innerHTML = vpsProviders.map(p => `
+    <div class="vps-admin-card" style="--tile-color:${p.color || '#6366f1'}">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon">${p.icon || '🖥️'}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title">
+            ${escapeHtml(p.name)} ${p.tag ? `<span class="vps-tag">${escapeHtml(p.tag)}</span>` : ''}
+          </div>
+          <div class="vps-admin-desc">${escapeHtml(p.description || '')}</div>
+        </div>
+        <div class="vps-admin-ops">
+          <button class="btn btn-ghost btn-sm" onclick="openProviderModal(${p.id})">✏️ 编辑</button>
+          <button class="btn btn-danger btn-sm" onclick="delProvider(${p.id})">🗑️</button>
+          <button class="btn btn-primary btn-sm" onclick="openPlanModal(null, ${p.id})">➕ 套餐</button>
+        </div>
+      </div>
+      ${renderPlansTable(p)}
+    </div>`).join('');
+}
+function renderPlansTable(p) {
+  const plans = p.plans || [];
+  if (!plans.length) return '<div class="vps-no-plans" style="padding:6px 0 2px">暂无套餐</div>';
+  return `
+  <div class="vps-table-wrap" style="margin-top:14px">
+    <table class="vps-table">
+      <thead><tr>
+        <th>套餐</th><th>CPU</th><th>RAM</th><th>硬盘</th><th>带宽</th><th>流量</th><th>价格</th><th>购买链接</th><th style="text-align:right">操作</th>
+      </tr></thead>
+      <tbody>
+        ${plans.map(pl => `
+          <tr class="${pl.featured ? 'feat-row' : ''}">
+            <td><span class="plan-name">${escapeHtml(pl.name || '—')}</span>${pl.featured ? ' <span class="plan-feat">⭐</span>' : ''}</td>
+            <td>${escapeHtml(pl.cpu || '—')}</td>
+            <td>${escapeHtml(pl.ram || '—')}</td>
+            <td>${escapeHtml(pl.disk || '—')}</td>
+            <td>${escapeHtml(pl.bandwidth || '—')}</td>
+            <td>${escapeHtml(pl.traffic || '—')}</td>
+            <td class="pl-price">${escapeHtml(pl.price || '—')}</td>
+            <td><a class="buy-btn" href="${escapeAttr(pl.buy_url || '#')}" target="_blank" rel="noopener">${pl.buy_url ? '🔗 去购买' : '—'}</a></td>
+            <td><div class="actions" style="gap:4px">
+              <button class="btn btn-ghost btn-sm" onclick="openPlanModal(${pl.id}, ${p.id})">✏️</button>
+              <button class="btn btn-danger btn-sm" onclick="delPlan(${pl.id})">🗑️</button>
+            </div></td>
+          </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+async function saveVpsAdmin() {
+  const res = await fetch('/api/vps');
+  vpsProviders = await res.json();
+  renderVpsAdmin();
+}
+
+// ── 厂商弹窗 ──
+async function openProviderModal(id) {
+  editingProvider = id || null;
+  document.getElementById('vpsModalTitle').textContent = id ? '✏️ 编辑厂商' : '➕ 新增厂商';
+  const p = id ? vpsProviders.find(x => x.id === id) : null;
+  document.getElementById('vpName').value = p ? p.name || '' : '';
+  document.getElementById('vpIcon').value = p ? p.icon || '' : '🖥️';
+  document.getElementById('vpColor').value = p ? p.color || '#6366f1' : '#6366f1';
+  document.getElementById('vpColorHex').value = p ? p.color || '#6366f1' : '#6366f1';
+  document.getElementById('vpTag').value = p ? p.tag || '' : '';
+  document.getElementById('vpDesc').value = p ? p.description || '' : '';
+  document.getElementById('vpSort').value = p ? p.sort_order || 0 : 0;
+  document.getElementById('vpsModal').classList.add('open');
+}
+function closeProviderModal() { document.getElementById('vpsModal').classList.remove('open'); }
+async function saveProvider() {
+  const data = {
+    name: document.getElementById('vpName').value,
+    icon: document.getElementById('vpIcon').value || '🖥️',
+    color: document.getElementById('vpColorHex').value || '#6366f1',
+    tag: document.getElementById('vpTag').value,
+    description: document.getElementById('vpDesc').value,
+    sort_order: document.getElementById('vpSort').value || 0,
+  };
+  if (!data.name) { Toast.error('请输入厂商名称'); return; }
+  const url = editingProvider ? `/api/vps/providers/${editingProvider}` : '/api/vps/providers';
+  const method = editingProvider ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closeProviderModal();
+    saveVpsAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function delProvider(id) {
+  if (!confirm('确定删除这个厂商？其所有套餐也会删除！')) return;
+  const res = await fetch(`/api/vps/providers/${id}`, { method: 'DELETE' });
+  if (res.ok) { saveVpsAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 套餐弹窗 ──
+async function openPlanModal(id, providerId) {
+  editingPlan = id || null;
+  document.getElementById('planModalTitle').textContent = id ? '✏️ 编辑套餐' : '➕ 新增套餐';
+  // 填充厂商下拉
+  const sel = document.getElementById('plProvider');
+  sel.innerHTML = vpsProviders.map(p => `<option value="${p.id}">${p.icon || ''} ${escapeHtml(p.name)}</option>`).join('');
+  const pl = id ? (vpsProviders.flatMap(x => x.plans || []).find(x => x.id === id) || null) : null;
+  sel.value = providerId || (pl ? pl.provider_id : '');
+  document.getElementById('plName').value = pl ? pl.name || '' : '';
+  document.getElementById('plGroup').value = pl ? pl.group_name || '' : '';
+  document.getElementById('plCpu').value = pl ? pl.cpu || '' : '';
+  document.getElementById('plRam').value = pl ? pl.ram || '' : '';
+  document.getElementById('plDisk').value = pl ? pl.disk || '' : '';
+  document.getElementById('plBandwidth').value = pl ? pl.bandwidth || '' : '';
+  document.getElementById('plTraffic').value = pl ? pl.traffic || '' : '';
+  document.getElementById('plPrice').value = pl ? pl.price || '' : '';
+  document.getElementById('plFeatures').value = pl ? pl.features || '' : '';
+  document.getElementById('plBuyUrl').value = pl ? pl.buy_url || '' : '';
+  document.getElementById('plFeatured').checked = pl ? !!pl.featured : false;
+  document.getElementById('plSort').value = pl ? pl.sort_order || 0 : 0;
+  document.getElementById('planModal').classList.add('open');
+}
+function closePlanModal() { document.getElementById('planModal').classList.remove('open'); }
+async function savePlan() {
+  const data = {
+    provider_id: document.getElementById('plProvider').value,
+    name: document.getElementById('plName').value,
+    group_name: document.getElementById('plGroup').value,
+    cpu: document.getElementById('plCpu').value,
+    ram: document.getElementById('plRam').value,
+    disk: document.getElementById('plDisk').value,
+    bandwidth: document.getElementById('plBandwidth').value,
+    traffic: document.getElementById('plTraffic').value,
+    price: document.getElementById('plPrice').value,
+    features: document.getElementById('plFeatures').value,
+    buy_url: document.getElementById('plBuyUrl').value,
+    featured: document.getElementById('plFeatured').checked ? 1 : 0,
+    sort_order: document.getElementById('plSort').value || 0,
+  };
+  if (!data.provider_id) { Toast.error('请选择厂商'); return; }
+  const url = editingPlan ? `/api/vps/plans/${editingPlan}` : '/api/vps/plans';
+  const method = editingPlan ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closePlanModal();
+    saveVpsAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function delPlan(id) {
+  if (!confirm('确定删除这个套餐？')) return;
+  const res = await fetch(`/api/vps/plans/${id}`, { method: 'DELETE' });
+  if (res.ok) { saveVpsAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 社交媒体管理 ──
+let socialLinks = [];
+let editingSocial = null;
+
+async function loadSocialAdmin() {
+  const res = await fetch('/api/social');
+  socialLinks = await res.json();
+  renderSocialAdmin();
+  loadSocialPageInfo();
+}
+
+// ── 社交页页面信息 ──
+async function loadSocialPageInfo() {
+  try {
+    const res = await fetch('/api/settings');
+    const d = await res.json();
+    document.getElementById('socialSetTitle').value = d.social_title || '';
+    document.getElementById('socialSetSubtitle').value = d.social_subtitle || '';
+    document.getElementById('socialSetNotice').value = d.social_notice || '';
+  } catch (e) { /* 静默 */ }
+}
+async function saveSocialPageInfo() {
+  const data = {
+    social_title: document.getElementById('socialSetTitle').value,
+    social_subtitle: document.getElementById('socialSetSubtitle').value,
+    social_notice: document.getElementById('socialSetNotice').value,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) Toast.success(I18N.t('common.saved'));
+  else Toast.error(I18N.t('common.error'));
+}
+
+function renderSocialAdmin() {
+  const wrap = document.getElementById('socialLinksList');
+  if (!socialLinks.length) {
+    wrap.innerHTML = '<div class="empty-state"><div class="big-icon">📱</div><div>暂无链接，点击「新增链接」开始</div></div>';
+    return;
+  }
+  wrap.innerHTML = socialLinks.map((s, idx) => `
+    <div class="vps-admin-card" style="--tile-color:${s.color || '#6366f1'}">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon">${socIconPreview(s.icon)}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title">
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              <span class="sort-badge">${idx + 1}</span>
+              ${escapeHtml(s.name)}
+            </span>
+          </div>
+          <div class="vps-admin-desc">${escapeHtml(s.description || '')}</div>
+          ${s.url ? `<a class="soc-url" href="${escapeAttr(s.url)}" target="_blank" rel="noopener">🔗 ${escapeHtml(s.url)}</a>` : ''}
+        </div>
+        <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveSocial(${s.id}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveSocial(${s.id}, 1)" ${idx === socialLinks.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openSocialModal(${s.id})">✏️ 编辑</button>
+          <button class="btn btn-danger btn-sm" onclick="delSocial(${s.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+// 后台列表图标预览: 支持 emoji 或图片URL
+function socIconPreview(v) {
+  const s = (v || '').trim();
+  if (!s) return '🔗';
+  if (/^https?:\/\//i.test(s)) return `<img src="${escapeAttr(s)}" alt="" style="width:24px;height:24px;object-fit:contain">`;
+  return `<span style="font-size:22px">${escapeHtml(s)}</span>`;
+}
+
+async function saveSocialAdmin() {
+  const res = await fetch('/api/social');
+  socialLinks = await res.json();
+  renderSocialAdmin();
+}
+
+// ── 上移/下移 (随时调整显示顺序) ──
+async function moveSocial(id, dir) {
+  const idx = socialLinks.findIndex(x => x.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= socialLinks.length) return;
+  const a = socialLinks[idx];
+  const b = socialLinks[target];
+  // 交换 sort_order
+  const na = b.sort_order || 0;
+  const nb = a.sort_order || 0;
+  try {
+    const res = await fetch(`/api/social/${a.id}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ...a, sort_order: na })
+    });
+    if (!res.ok) throw new Error();
+    const res2 = await fetch(`/api/social/${b.id}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ...b, sort_order: nb })
+    });
+    if (!res2.ok) throw new Error();
+    await saveSocialAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+
+// ── 社交弹窗 ──
+async function openSocialModal(id) {
+  editingSocial = id || null;
+  document.getElementById('socialModalTitle').textContent = id ? '✏️ 编辑链接' : '➕ 新增链接';
+  const s = id ? socialLinks.find(x => x.id === id) : null;
+  document.getElementById('socName').value = s ? s.name || '' : '';
+  document.getElementById('socIcon').value = s ? s.icon || '' : '';
+  document.getElementById('socColor').value = s ? s.color || '#6366f1' : '#6366f1';
+  document.getElementById('socColorHex').value = s ? s.color || '#6366f1' : '#6366f1';
+  document.getElementById('socUrl').value = s ? s.url || '' : '';
+  document.getElementById('socDesc').value = s ? s.description || '' : '';
+  document.getElementById('socSort').value = s ? s.sort_order || 0 : 0;
+  document.getElementById('socialModal').classList.add('open');
+}
+function closeSocialModal() { document.getElementById('socialModal').classList.remove('open'); }
+async function saveSocial() {
+  const data = {
+    name: document.getElementById('socName').value,
+    icon: document.getElementById('socIcon').value,
+    color: document.getElementById('socColorHex').value || '#6366f1',
+    url: document.getElementById('socUrl').value,
+    description: document.getElementById('socDesc').value,
+    sort_order: document.getElementById('socSort').value || 0,
+  };
+  if (!data.name) { Toast.error('请输入平台名称'); return; }
+  const url = editingSocial ? `/api/social/${editingSocial}` : '/api/social';
+  const method = editingSocial ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closeSocialModal();
+    saveSocialAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function delSocial(id) {
+  if (!confirm('确定删除这个链接？')) return;
+  const res = await fetch(`/api/social/${id}`, { method: 'DELETE' });
+  if (res.ok) { saveSocialAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 联系页管理 ──
+let contactData = { contacts: [], coops: [], platforms: [] };
+let editingContactItem = null, editingCoop = null, editingPlatform = null;
+
+async function loadContactAdmin() {
+  const res = await fetch('/api/contact');
+  contactData = await res.json();
+  renderContactAdmin();
+}
+function renderContactAdmin() {
+  renderContactItemsAdmin();
+  renderCoopsAdmin();
+  renderPlatformsAdmin();
+}
+function contactQrMini(c) {
+  return c.qr_url ? `<img class="mini-qr" src="${escapeAttr(c.qr_url)}" alt="二维码" title="二维码">` : '';
+}
+function renderContactItemsAdmin() {
+  const wrap = document.getElementById('contactItemsList');
+  const items = contactData.contacts || [];
+  if (!items.length) { wrap.innerHTML = '<div class="empty-state" style="padding:16px"><div class="big-icon">💬</div><div>暂无联系方式</div></div>'; return; }
+  wrap.innerHTML = items.map((c, idx) => `
+    <div class="vps-admin-card" style="padding:12px 16px">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon" style="--tile-color:${c.color || '#6366f1'}">${escapeHtml(c.icon || '📞')}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title"><span style="display:inline-flex;align-items:center;gap:8px"><span class="sort-badge">${idx+1}</span>${escapeHtml(c.name)}</span></div>
+          <div class="vps-admin-desc" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${escapeHtml(c.value || '')} ${contactQrMini(c)}</div>
+        </div>
+        <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveContactItem(${c.id}, -1)" ${idx===0?'disabled':''}>↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveContactItem(${c.id}, 1)" ${idx===items.length-1?'disabled':''}>↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openContactItemModal(${c.id})">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="delContactItem(${c.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function renderCoopsAdmin() {
+  const wrap = document.getElementById('coopItemsList');
+  const items = contactData.coops || [];
+  if (!items.length) { wrap.innerHTML = '<div class="empty-state" style="padding:16px"><div class="big-icon">🤝</div><div>暂无合作类型</div></div>'; return; }
+  wrap.innerHTML = items.map((c, idx) => `
+    <div class="vps-admin-card" style="padding:12px 16px">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon" style="font-size:20px">${escapeHtml(c.icon || '🤝')}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title"><span style="display:inline-flex;align-items:center;gap:8px"><span class="sort-badge">${idx+1}</span>${escapeHtml(c.title || '')}</span></div>
+          <div class="vps-admin-desc">${escapeHtml(c.description || '')}</div>
+        </div>
+        <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveCoop(${c.id}, -1)" ${idx===0?'disabled':''}>↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveCoop(${c.id}, 1)" ${idx===items.length-1?'disabled':''}>↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openCoopModal(${c.id})">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="delCoop(${c.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function renderPlatformsAdmin() {
+  const wrap = document.getElementById('platformItemsList');
+  const items = contactData.platforms || [];
+  if (!items.length) { wrap.innerHTML = '<div class="empty-state" style="padding:16px"><div class="big-icon">🌐</div><div>暂无平台链接</div></div>'; return; }
+  wrap.innerHTML = items.map((p, idx) => `
+    <div class="vps-admin-card" style="padding:12px 16px">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon" style="font-size:20px">${escapeHtml(p.icon || '🌐')}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title"><span style="display:inline-flex;align-items:center;gap:8px"><span class="sort-badge">${idx+1}</span>${escapeHtml(p.label || '')}</span></div>
+          ${p.url ? `<a class="soc-url" href="${escapeAttr(p.url)}" target="_blank" rel="noopener">🔗 ${escapeHtml(p.url)}</a>` : ''}
+        </div>
+        <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="movePlatform(${p.id}, -1)" ${idx===0?'disabled':''}>↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="movePlatform(${p.id}, 1)" ${idx===items.length-1?'disabled':''}>↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openPlatformModal(${p.id})">✏️</button>
+          <button class="btn btn-danger btn-sm" onclick="delPlatform(${p.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+async function saveContactAdmin() {
+  const res = await fetch('/api/contact');
+  contactData = await res.json();
+  renderContactAdmin();
+}
+// 通用上移下移
+async function moveItem(kind, id, dir) {
+  const arr = contactData[kind] || [];
+  const idx = arr.findIndex(x => x.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= arr.length) return;
+  const a = arr[idx], b = arr[target];
+  const api = kind === 'contacts' ? '/api/contact/items' : kind === 'coops' ? '/api/contact/coops' : '/api/contact/platforms';
+  try {
+    let r1 = await fetch(`${api}/${a.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...a, sort_order: b.sort_order || 0}) });
+    let r2 = await fetch(`${api}/${b.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...b, sort_order: a.sort_order || 0}) });
+    if (!r1.ok || !r2.ok) throw new Error();
+    await saveContactAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+function moveContactItem(id, dir) { moveItem('contacts', id, dir); }
+function moveCoop(id, dir) { moveItem('coops', id, dir); }
+function movePlatform(id, dir) { moveItem('platforms', id, dir); }
+
+// ── 联系方式弹窗 ──
+function ciQrReset() {
+  const img = document.getElementById('ciQrPreview');
+  const ph = document.getElementById('ciQrPh');
+  const url = document.getElementById('ciQrUrl').value.trim();
+  if (url) { img.src = url; img.style.display = 'block'; ph.style.display = 'none'; document.getElementById('ciQrClearBtn').style.display = 'inline-block'; }
+  else { img.style.display = 'none'; img.src = ''; ph.style.display = 'inline'; document.getElementById('ciQrClearBtn').style.display = 'none'; }
+}
+function previewCiQr() { ciQrReset(); }
+function clearCiQr() { document.getElementById('ciQrUrl').value = ''; ciQrReset(); }
+async function uploadCiQr() {
+  const fileInput = document.getElementById('ciQrFile');
+  const file = fileInput.files[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('qr', file);
+  try {
+    const res = await fetch('/api/contact/qr/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.url) throw new Error();
+    document.getElementById('ciQrUrl').value = data.url;
+    ciQrReset();
+    Toast.success('二维码已上传');
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+  finally { fileInput.value = ''; }
+}
+async function openContactItemModal(id) {
+  editingContactItem = id || null;
+  document.getElementById('contactItemModalTitle').textContent = id ? '✏️ 编辑联系方式' : '➕ 新增联系方式';
+  const c = id ? (contactData.contacts || []).find(x => x.id === id) : null;
+  document.getElementById('ciName').value = c ? c.name || '' : '';
+  document.getElementById('ciIcon').value = c ? c.icon || '' : '💬';
+  document.getElementById('ciValue').value = c ? c.value || '' : '';
+  document.getElementById('ciColor').value = c ? c.color || '#6366f1' : '#6366f1';
+  document.getElementById('ciColorHex').value = c ? c.color || '#6366f1' : '#6366f1';
+  document.getElementById('ciHref').value = c ? c.href || '' : '';
+  document.getElementById('ciQrUrl').value = c ? c.qr_url || '' : '';
+  document.getElementById('ciSort').value = c ? c.sort_order || 0 : 0;
+  ciQrReset();
+  document.getElementById('contactItemModal').classList.add('open');
+}
+function closeContactItemModal() { document.getElementById('contactItemModal').classList.remove('open'); }
+async function saveContactItem() {
+  const data = {
+    name: document.getElementById('ciName').value,
+    icon: document.getElementById('ciIcon').value || '📞',
+    color: document.getElementById('ciColorHex').value || '#6366f1',
+    value: document.getElementById('ciValue').value,
+    href: document.getElementById('ciHref').value,
+    qr_url: document.getElementById('ciQrUrl').value,
+    sort_order: document.getElementById('ciSort').value || 0,
+  };
+  if (!data.name) { Toast.error('请输入名称'); return; }
+  const url = editingContactItem ? `/api/contact/items/${editingContactItem}` : '/api/contact/items';
+  const method = editingContactItem ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closeContactItemModal(); saveContactAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function delContactItem(id) {
+  if (!confirm('确定删除这个联系方式？')) return;
+  const res = await fetch(`/api/contact/items/${id}`, { method: 'DELETE' });
+  if (res.ok) { saveContactAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 合作类型弹窗 ──
+async function openCoopModal(id) {
+  editingCoop = id || null;
+  document.getElementById('coopModalTitle').textContent = id ? '✏️ 编辑合作类型' : '➕ 新增合作类型';
+  const c = id ? (contactData.coops || []).find(x => x.id === id) : null;
+  document.getElementById('cpIcon').value = c ? c.icon || '' : '🤝';
+  document.getElementById('cpTitle').value = c ? c.title || '' : '';
+  document.getElementById('cpDesc').value = c ? c.description || '' : '';
+  document.getElementById('cpSort').value = c ? c.sort_order || 0 : 0;
+  document.getElementById('coopModal').classList.add('open');
+}
+function closeCoopModal() { document.getElementById('coopModal').classList.remove('open'); }
+async function saveCoop() {
+  const data = {
+    icon: document.getElementById('cpIcon').value || '🤝',
+    title: document.getElementById('cpTitle').value,
+    description: document.getElementById('cpDesc').value,
+    sort_order: document.getElementById('cpSort').value || 0,
+  };
+  if (!data.title) { Toast.error('请输入标题'); return; }
+  const url = editingCoop ? `/api/contact/coops/${editingCoop}` : '/api/contact/coops';
+  const method = editingCoop ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closeCoopModal(); saveContactAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function delCoop(id) {
+  if (!confirm('确定删除这个合作类型？')) return;
+  const res = await fetch(`/api/contact/coops/${id}`, { method: 'DELETE' });
+  if (res.ok) { saveContactAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 其他平台弹窗 ──
+async function openPlatformModal(id) {
+  editingPlatform = id || null;
+  document.getElementById('platformModalTitle').textContent = id ? '✏️ 编辑平台' : '➕ 新增平台';
+  const p = id ? (contactData.platforms || []).find(x => x.id === id) : null;
+  document.getElementById('pfLabel').value = p ? p.label || '' : '';
+  document.getElementById('pfIcon').value = p ? p.icon || '' : '🌐';
+  document.getElementById('pfUrl').value = p ? p.url || '' : '';
+  document.getElementById('pfSort').value = p ? p.sort_order || 0 : 0;
+  document.getElementById('platformModal').classList.add('open');
+}
+function closePlatformModal() { document.getElementById('platformModal').classList.remove('open'); }
+async function savePlatform() {
+  const data = {
+    label: document.getElementById('pfLabel').value,
+    icon: document.getElementById('pfIcon').value || '',
+    url: document.getElementById('pfUrl').value,
+    sort_order: document.getElementById('pfSort').value || 0,
+  };
+  if (!data.label) { Toast.error('请输入平台名称'); return; }
+  const url = editingPlatform ? `/api/contact/platforms/${editingPlatform}` : '/api/contact/platforms';
+  const method = editingPlatform ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closePlatformModal(); saveContactAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function delPlatform(id) {
+  if (!confirm('确定删除这个平台？')) return;
+  const res = await fetch(`/api/contact/platforms/${id}`, { method: 'DELETE' });
+  if (res.ok) { saveContactAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 分类 ──
+async function loadCats() {
+  const res = await fetch('/api/categories');
+  cats = await res.json();
+}
+function renderCats() {
+  loadCats().then(() => {
+    document.getElementById('catRows').innerHTML = cats.map(c => `
+      <tr>
+        <td>${c.name}</td>
+        <td>${c.icon}</td>
+        <td>${c.name} <span style="color:var(--muted);font-size:12px">(${c.label})</span></td>
+        <td><div class="actions">
+          <button class="btn btn-ghost btn-sm" onclick="editCat('${c.name}')">✏️ {{ t('admin.edit') }}</button>
+          <button class="btn btn-danger btn-sm" onclick="delCat('${c.name}')">🗑️</button>
+        </div></td>
+      </tr>`).join('');
+  });
+}
+function catLabel(name) {
+  const c = cats.find(x => x.name === name);
+  return c ? c.label : name;
+}
+
+async function openCatModal(name) {
+  editingCat = name || null;
+  document.getElementById('catModalTitle').textContent = name ? '✏️ ' + I18N.t('admin.edit') : '🗂️ ' + I18N.t('admin.add_category');
+  if (name) {
+    const c = cats.find(x => x.name === name);
+    document.getElementById('cName').value = c.name;
+    document.getElementById('cIcon').value = c.icon || '📁';
+  } else {
+    document.getElementById('cName').value = '';
+    document.getElementById('cIcon').value = '📁';
+  }
+  document.getElementById('catModal').classList.add('open');
+}
+function closeCatModal() { document.getElementById('catModal').classList.remove('open'); }
+
+async function saveCat() {
+  const name = document.getElementById('cName').value.trim();
+  const icon = document.getElementById('cIcon').value.trim() || '📁';
+  if (!name) { Toast.error('请输入分类名称'); return; }
+  const url = editingCat ? `/api/categories/${encodeURIComponent(editingCat)}` : '/api/categories';
+  const method = editingCat ? 'PUT' : 'POST';
+  const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify({name, icon}) });
+  if (!res.ok && res.status !== 409) { Toast.error(I18N.t('common.error')); return; }
+  closeCatModal();
+  renderCats(); loadCats();
+  Toast.success(I18N.t('common.saved'));
+}
+async function editCat(name) { openCatModal(name); }
+
+async function delCat(name) {
+  if (!confirm('删除分类「' + name + '」？该项目会移到"其他"')) return;
+  const res = await fetch(`/api/categories/${encodeURIComponent(name)}`, { method: 'DELETE' });
+  if (res.ok) { renderCats(); Toast.success(I18N.t('common.deleted')); }
+}
+
+// ── 账号 ──
+async function loadAccount() {
+  const res = await fetch('/api/account');
+  const d = await res.json();
+  document.getElementById('accUsername').value = d.username || '';
+  document.getElementById('accNewPw').value = '';
+  document.getElementById('accOldPw').value = '';
+  await loadTwofaStatus();
+}
+async function saveAccount() {
+  const data = {
+    username: document.getElementById('accUsername').value,
+    new_password: document.getElementById('accNewPw').value,
+    old_password: document.getElementById('accOldPw').value,
+  };
+  const res = await fetch('/api/account', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+  if (res.ok) { Toast.success(I18N.t('common.saved')); }
+  else {
+    const d = await res.json().catch(() => ({}));
+    if (d.error === 'old_password_wrong') Toast.error('当前密码错误');
+    else if (d.error === 'username_exists') Toast.error('用户名已存在');
+    else Toast.error(I18N.t('common.error'));
+  }
+}
+
+// ── TOTP 2FA ──
+async function loadTwofaStatus() {
+  try {
+    const res = await fetch('/api/2fa/status');
+    const d = await res.json();
+    renderTwofa(d.enabled);
+  } catch (e) { /* 静默 */ }
+}
+function renderTwofa(enabled) {
+  document.getElementById('twofaOff').style.display = enabled ? 'none' : 'block';
+  document.getElementById('twofaOn').style.display = enabled ? 'block' : 'none';
+  document.getElementById('twofaSetupPanel').style.display = 'none';
+  document.getElementById('twofaStatus').textContent = '';
+}
+async function twofaSetup() {
+  const res = await fetch('/api/2fa/setup', { headers: { 'Accept': 'application/json' } });
+  if (!res.ok) { Toast.error(I18N.t('common.error')); return; }
+  const d = await res.json();
+  document.getElementById('twofaQr').src = d.qr;
+  document.getElementById('twofaSecret').textContent = d.secret;
+  document.getElementById('twofaVerifyCode').value = '';
+  document.getElementById('twofaOff').style.display = 'none';
+  document.getElementById('twofaSetupPanel').style.display = 'block';
+  document.getElementById('twofaStatus').textContent = '请扫描二维码或手动输入密钥后，输入验证码启用';
+}
+async function twofaEnable() {
+  const code = document.getElementById('twofaVerifyCode').value.trim();
+  if (!code || code.length !== 6) { Toast.error('请输入 6 位验证码'); return; }
+  const res = await fetch('/api/2fa/enable', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ code }) });
+  if (res.ok) {
+    Toast.success('两步验证已开启');
+    renderTwofa(true);
+  } else {
+    const d = await res.json().catch(() => ({}));
+    if (d.error === 'invalid_code') Toast.error('验证码错误，请重试');
+    else Toast.error(I18N.t('common.error'));
+  }
+}
+async function twofaDisable() {
+  const password = document.getElementById('twofaDisablePw').value;
+  if (!password) { Toast.error('请输入当前密码'); return; }
+  if (!confirm('确定要关闭两步验证吗？')) return;
+  const res = await fetch('/api/2fa/disable', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ password }) });
+  if (res.ok) {
+    Toast.success('两步验证已关闭');
+    document.getElementById('twofaDisablePw').value = '';
+    renderTwofa(false);
+  } else {
+    const d = await res.json().catch(() => ({}));
+    if (d.error === 'invalid_password') Toast.error('当前密码错误');
+    else Toast.error(I18N.t('common.error'));
+  }
+}
+
+// ── 内置图标库 ──
+let _iconTarget = '';   // 当前要填的输入框 id
+const ICON_LIB = [
+  // ── 容器 / 服务器 / 部署 ──
+  { i:'🐳', n:'Docker 容器', t:'docker 容器' },
+  { i:'☁️', n:'云服务器', t:'cloud 云 服务器' },
+  { i:'🗄️', n:'数据库', t:'database 数据库 db' },
+  { i:'🖧', n:'服务器', t:'server 服务器' },
+  { i:'🛢️', n:'数据存储', t:'database 存储 db' },
+  { i:'🌥️', n:'云计算', t:'cloud 云' },
+  { i:'🆔', n:'终端', t:'terminal id 终端' },
+  { i:'📶', n:'网络', t:'network 网络 wifi' },
+  { i:'⚡', n:'闪电/加速', t:'zap 闪电 加速 电源' },
+  { i:'🔐', n:'安全锁', t:'security 安全 锁' },
+  { i:'🛡️', n:'防火墙', t:'firewall 安全 防御 盾' },
+  { i:'🚢', n:'部署', t:'deploy 部署 船' },
+  { i:'🏗️', n:'构建', t:'build 构建 施工' },
+  { i:'🧱', n:'组件/模块', t:'block 组件 模块 砖' },
+  { i:'🌐', n:'网站/网络', t:'web 网站 网络 地球' },
+  // ── 编程 / 代码 / 语言 ──
+  { i:'💻', n:'代码/电脑', t:'code 代码 电脑 编程' },
+  { i:'⌨️', n:'编码', t:'keyboard 编码 键盘' },
+  { i:'🐍', n:'Python', t:'python 蟒蛇' },
+  { i:'🦀', n:'Rust', t:'rust 螃蟹' },
+  { i:'🐘', n:'PHP', t:'php 大象' },
+  { i:'☕', n:'Java', t:'java 咖啡' },
+  { i:'🟩', n:'Node/绿', t:'node javascript 绿' },
+  { i:'⚛️', n:'React/原子', t:'react 原子' },
+  { i:'🧠', n:'AI/智能', t:'ai 智能 大脑 机器学习' },
+  { i:'🤖', n:'机器人/AI', t:'ai 机器人 bot' },
+  { i:'📝', n:'脚本/笔记', t:'script 脚本 笔记' },
+  { i:'💾', n:'存储/保存', t:'storage 保存 存储 软盘' },
+  { i:'📀', n:'镜像/光盘', t:'image 镜像 光盘' },
+  { i:'💿', n:'磁盘', t:'disk 磁盘 光盘' },
+  { i:'⌨️', n:'命令行', t:'cli 命令行 终端' },
+  { i:'🖥️', n:'桌面/电脑', t:'desktop 桌面 电脑' },
+  { i:'📊', n:'图表/监控', t:'chart 图表 监控 数据' },
+  { i:'📈', n:'趋势图', t:'trend 趋势 增长 监控' },
+  { i:'📉', n:'下降图', t:'down 下降 图表' },
+  { i:'🧮', n:'计算', t:'calc 计算 数学' },
+  { i:'🔬', n:'实验/测试', t:'lab 实验 测试 科学' },
+  { i:'🧬', n:'数据/基因', t:'data 数据 基因' },
+  { i:'💎', n:'钻石/高级', t:'diamond gem 钻石 高级' },
+  // ── 视频 / 直播 / 音频 (博主用) ──
+  { i:'🎬', n:'视频/影视', t:'video 视频 电影' },
+  { i:'🎥', n:'摄像机', t:'camera 摄像机 拍摄' },
+  { i:'📹', n:'录像', t:'video 录像 摄像机' },
+  { i:'🎞️', n:'胶卷', t:'film 胶卷 视频' },
+  { i:'📺', n:'电视/直播', t:'tv 电视 直播 bilibili' },
+  { i:'🎧', n:'耳机/音频', t:'audio 耳机 音频' },
+  { i:'🎙️', n:'麦克风', t:'mic 麦克风 录音 播客' },
+  { i:'🎤', n:'话筒', t:'microphone 话筒 唱歌' },
+  { i:'🎵', n:'音乐', t:'music 音乐' },
+  { i:'🎼', n:'乐谱', t:'music 乐谱' },
+  { i:'▶️', n:'播放', t:'play 播放 开始' },
+  { i:'📷', n:'照片', t:'photo 照片 相机' },
+  { i:'📸', n:'拍照', t:'camera 拍照 相机' },
+  { i:'🎛️', n:'调音台', t:'mixer 调音 控制台' },
+  { i:'📻', n:'电台', t:'radio 电台 广播' },
+  { i:'🕹️', n:'游戏机', t:'game 游戏 手柄' },
+  { i:'🎮', n:'游戏', t:'game 游戏' },
+  // ── 社交 / 社区 ──
+  { i:'👥', n:'社区/用户', t:'community 社区 用户 群' },
+  { i:'💬', n:'聊天/评论', t:'chat 聊天 评论 弹幕' },
+  { i:'👨\u200d💻', n:'程序员', t:'developer coder 程序员' },
+  { i:'👩\u200d💻', n:'女程序员', t:'developer 程序员' },
+  { i:'🔔', n:'通知', t:'notification 通知 提醒' },
+  { i:'❤️', n:'喜欢', t:'like heart 喜欢 爱心' },
+  { i:'👍', n:'点赞', t:'like 点赞' },
+  { i:'⭐', n:'收藏/星级', t:'star 收藏 星级' },
+  { i:'🌟', n:'精选', t:'featured 精选 星星' },
+  { i:'✨', n:'高亮/亮点', t:'highlight 亮点 闪光' },
+  { i:'🔥', n:'热门', t:'hot 热门 火' },
+  { i:'💫', n:'精彩', t:'brilliant 精彩 闪耀' },
+  { i:'🎯', n:'目标/专注', t:'target goal 目标' },
+  { i:'🏆', n:'获奖', t:'trophy 获奖 大奖' },
+  { i:'🥇', n:'金牌', t:'gold 金牌 第一' },
+  { i:'🥈', n:'银牌', t:'silver 银牌 第二' },
+  { i:'🥉', n:'铜牌', t:'bronze 铜牌 第三' },
+  // ── 工具 / 系统 ──
+  { i:'🛠️', n:'工具/运维', t:'tools 工具 运维' },
+  { i:'⚙️', n:'设置/齿轮', t:'settings 设置 齿轮' },
+  { i:'🔧', n:'扳手', t:'wrench 扳手 修复' },
+  { i:'🔨', n:'锤子', t:'hammer 锤子 构建' },
+  { i:'🧰', n:'工具箱', t:'toolbox 工具箱' },
+  { i:'💡', n:'提示/灵感', t:'idea 提示 灵感 灯泡' },
+  { i:'🔍', n:'搜索/监控', t:'search 搜索 监控 放大镜' },
+  { i:'🔎', n:'搜索', t:'search 搜索' },
+  { i:'🔒', n:'锁定', t:'lock 锁定 安全' },
+  { i:'🔓', n:'解锁', t:'unlock 解锁 开放' },
+  { i:'🔑', n:'密钥/钥匙', t:'key 密钥 钥匙 api' },
+  { i:'🗝️', n:'密钥', t:'key secret 密钥' },
+  { i:'🚪', n:'门户/入口', t:'gateway 门户 入口 门' },
+  { i:'⚒️', n:'施工', t:'build 施工' },
+  { i:'🪛', n:'螺丝刀', t:'screwdriver 螺丝刀' },
+  // ── 文件 / 文档 / 分类 ──
+  { i:'📁', n:'文件夹', t:'folder 文件夹' },
+  { i:'📂', n:'打开文件夹', t:'folder 文件夹' },
+  { i:'🗂️', n:'卡片/整理', t:'folder 整理 分类' },
+  { i:'📋', n:'剪贴板/清单', t:'clipboard 剪贴板 清单' },
+  { i:'📌', n:'置顶/标注', t:'pin 置顶 便签' },
+  { i:'📎', n:'附件', t:'attach 附件 回形针' },
+  { i:'📖', n:'教程/文档', t:'tutorial 教程 文档 书' },
+  { i:'📚', n:'书籍/合集', t:'book 书籍 合集' },
+  { i:'📄', n:'文档', t:'doc 文档 文件' },
+  { i:'📝', n:'笔记/文章', t:'note 笔记 文章' },
+  { i:'✏️', n:'编辑', t:'edit 编辑 铅笔' },
+  { i:'🏷️', n:'标签', t:'tag 标签' },
+  { i:'📌', n:'置顶', t:'pin 置顶' },
+  { i:'🗒️', n:'便签', t:'note 便签 记事' },
+  { i:'📚', n:'资料库', t:'docs 资料库 文档' },
+  // ── 网址 / 平台 ──
+  { i:'brand:github', n:'GitHub 官方', t:'github git 代码 章鱼 品牌' },
+  { i:'brand:youtube', n:'YouTube 官方', t:'youtube 视频 品牌' },
+  { i:'brand:bilibili', n:'B站 官方', t:'bilibili b站 视频 弹幕 品牌' },
+  { i:'brand:wechat', n:'微信 官方', t:'wechat 微信 聊天 品牌' },
+  { i:'brand:alipay', n:'支付宝 官方', t:'alipay 支付宝 支付 品牌' },
+  { i:'brand:telegram', n:'Telegram 官方', t:'telegram tg 电报 品牌' },
+  { i:'brand:qq', n:'QQ 官方', t:'qq 腾讯 品牌' },
+  { i:'brand:tiktok', n:'TikTok 官方', t:'tiktok 抖音 海外 品牌' },
+  { i:'brand:xiaohongshu', n:'小红书 官方', t:'xiaohongshu 小红书 品牌' },
+  { i:'🐙', n:'GitHub', t:'github git 代码 章鱼' },
+  { i:'▶️', n:'YouTube', t:'youtube 视频' },
+  { i:'📺', n:'B站', t:'bilibili b站 视频 弹幕' },
+  { i:'🔗', n:'链接', t:'link 链接 url' },
+  { i:'🌍', n:'全球网', t:'world web 全球 网站' },
+  { i:'🌏', n:'地球', t:'globe 地球' },
+  // ── 其他常用 ──
+  { i:'📦', n:'盒子/软件包', t:'box package 盒子 包' },
+  { i:'🚀', n:'发布/启动', t:'deploy rocket 发布 启动' },
+  { i:'🛰️', n:'卫星/远程', t:'satellite vps 卫星 服务器' },
+  { i:'✈️', n:'快速/国际', t:'vpn plane 快速 飞机' },
+  { i:'🛸', n:'飞船/新奇', t:'ufo 新奇 飞船' },
+  { i:'💰', n:'价格/金钱', t:'price 价格 金钱' },
+  { i:'💳', n:'支付/卡', t:'pay 支付 卡' },
+  { i:'🏠', n:'家/局域网', t:'home 家 局域网 nas' },
+  { i:'🧪', n:'测试/实验', t:'test 测试 实验' },
+  { i:'✅', n:'完成/勾选', t:'done 完成 勾选 成功' },
+  { i:'🧩', n:'插件/拼图', t:'plugin 插件 拼图 扩展' },
+  { i:'💬', n:'论坛/群组', t:'forum 论坛 群组' },
+  { i:'👾', n:'有BUG/游戏', t:'bug 游戏 怪物' },
+  { i:'🎨', n:'设计/视觉', t:'design 设计 视觉 api' },
+];
+
+let _pickerTarget = null;
+function openIconPicker(inputId) {
+  _pickerTarget = inputId;
+  document.getElementById('iconSearch').value = '';
+  renderIconGrid();
+  document.getElementById('iconModal').classList.add('open');
+  // 自动聚焦搜索
+  setTimeout(() => document.getElementById('iconSearch').focus(), 100);
+}
+function closeIconPicker() { document.getElementById('iconModal').classList.remove('open'); }
+function renderIconGrid() {
+  const q = (document.getElementById('iconSearch').value || '').trim().toLowerCase();
+  const grid = document.getElementById('iconGrid');
+  const list = q
+    ? ICON_LIB.filter(it => (it.n.toLowerCase().includes(q) || it.t.toLowerCase().includes(q)))
+    : ICON_LIB;
+  grid.innerHTML = list.map(it => `
+    <button type="button" class="icon-cell" onclick="pickIcon('${it.i}')" title="${it.n}">${iconCellContent(it.i)}</button>`).join('');
+  if (!list.length) grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:30px">😕 未找到匹配图标</div>';
+}
+// 图标格内容: 品牌 token 渲染 SVG, 否则 emoji
+function iconCellContent(v) {
+  if (isBrandToken(v)) return brandSvg(v.slice(6), 26);
+  return v;
+}
+function pickIcon(ic) {
+  if (_pickerTarget) document.getElementById(_pickerTarget).value = ic;
+  closeIconPicker();
+}
+// 点击图标选择器遮罩关闭
+document.getElementById('iconModal').addEventListener('click', e => {
+  if (e.target.id === 'iconModal') closeIconPicker();
+});
+
+// 工具
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+function escapeAttr(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;'); }
+
+// 初始化
+loadProjects();
+</script>
+{% endblock %}

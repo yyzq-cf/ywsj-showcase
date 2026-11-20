@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}{{ t('hero.title') }} · Showcase{% endblock %}
+{% block body %}
+<!-- 导航栏 -->
+<nav class="navbar">
+  <a href="/" class="nav-brand">
+    <span class="logo" id="navLogo">{{ navbar_icon or '🚀' }}</span>
+    <span id="navTitle">{{ navbar_title or t('hero.title') }}</span>
+  </a>
+  <div class="nav-links">
+    <a href="/" class="nav-link-item {{ 'active' if request.path == '/' else '' }}">🏠 {{ t('nav.home') }}</a>
+    <a href="/vps" class="nav-link-item {{ 'active' if request.path == '/vps' else '' }}">🖥️ {{ t('vps.title') }}</a>
+    <a href="/social" class="nav-link-item {{ 'active' if request.path == '/social' else '' }}">📱 {{ t('social.title') }}</a>
+    <a href="/contact" class="nav-link-item {{ 'active' if request.path == '/contact' else '' }}">📬 {{ t('contact.title') }}</a>
+  </div>
+  <div class="nav-actions">
+    <div class="lang-switch" id="langSwitch">
+      <button data-lang="zh" class="lang-zh" title="中文">中</button>
+      <button data-lang="en" class="lang-en" title="English">EN</button>
+    </div>
+    <button class="icon-btn" onclick="toggleTheme()" title="主题切换"><span id="themeIcon">🌙</span></button>
+    <a href="/admin" class="icon-btn" title="{{ t('nav.admin') }}" id="adminBtn" style="display:none">
+      <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+    </a>
+    <a href="https://github.com/yyzq-cf" target="_blank" class="icon-btn" title="GitHub">
+      <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+    </a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<header class="hero">
+  {% if avatar_url %}
+  <div class="hero-avatar">
+    <img src="{{ avatar_url }}" alt="avatar" loading="lazy">
+  </div>
+  {% endif %}
+  <h1 id="heroTitle">{{ site_title or t('hero.title') }}</h1>
+  <p class="sub" id="heroSub">{{ site_subtitle or t('hero.subtitle') }}</p>
+  <div class="count-badge" id="countBadge">🚀 ...</div>
+</header>
+
+<!-- 工具条：搜索 + 分类 -->
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="search-box">
+      <span class="icon">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      </span>
+      <input type="text" id="searchInput" placeholder="{{ t('search.placeholder') }}" autocomplete="off">
+      <button class="clear" id="searchClear" onclick="clearSearch()">✕</button>
+    </div>
+    <div class="filters" id="filters">
+      <button class="chip active" data-cat="all" onclick="setCat('all')">{{ t('filter.all') }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- 卡片墙 -->
+<main class="wall" id="wall">
+  <div class="loading-wall"><div class="spinner"></div><div id="loadingText">{{ t('common.loading') }}</div></div>
+</main>
+
+<!-- 详情弹层 -->
+<div class="modal-overlay" id="detailModal" onclick="if(event.target===this)closeDetail()">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-icon" id="dmIcon">📦</div>
+      <div>
+        <div class="modal-title" id="dmTitle">...</div>
+        <div class="modal-cat" id="dmCat"></div>
+      </div>
+      <button class="modal-close" onclick="closeDetail()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-desc" id="dmDesc"></div>
+      <div class="link-grid" id="dmLinks"></div>
+    </div>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>{{ t('hero.title') }} · <a href="https://github.com/yyzq-cf" target="_blank">yyzq-cf</a> · v{{ APP_VERSION }}</p>
+  {% if icp_beian or gongan_beian %}
+  <p class="beian-links">
+    {% if icp_beian %}<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">ICP备案：{{ icp_beian }}</a>{% endif %}
+    {% if icp_beian and gongan_beian %}<span class="beian-sep">·</span>{% endif %}
+    {% if gongan_beian %}<a href="https://www.beian.gov.cn/" target="_blank" rel="noopener">🛡️ {{ gongan_beian }}</a>{% endif %}
+  </p>
+  {% endif %}
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allProjects = [];
+let cats = [];
+let currentCat = 'all';
+let currentSearch = '';
+
+// ── 语言切换 ──
+function setLang(l) {
+  I18N.setLang(l);
+  fetch('/api/language', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lang: l })
+  }).then(() => location.reload());
+}
+document.querySelectorAll('#langSwitch button').forEach(b => {
+  b.classList.toggle('active', b.dataset.lang === I18N.lang);
+  b.onclick = () => setLang(b.dataset.lang);
+});
+
+// ── 分类筛选 ──
+function setCat(c) {
+  currentCat = c;
+  document.querySelectorAll('#filters .chip').forEach(ch => ch.classList.toggle('active', ch.dataset.cat === c));
+  renderWall();
+}
+function clearSearch() {
+  currentSearch = '';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchClear').style.display = 'none';
+  renderWall();
+}
+document.getElementById('searchInput').addEventListener('input', e => {
+  currentSearch = e.target.value.trim().toLowerCase();
+  document.getElementById('searchClear').style.display = e.target.value ? 'block' : 'none';
+  renderWall();
+});
+
+// ── 渲染 ──
+function catLabel(name) {
+  const c = cats.find(x => x.name === name);
+  return c ? c.label : name;
+}
+function renderWall() {
+  const wall = document.getElementById('wall');
+  let list = allProjects;
+  if (currentSearch) {
+    list = list.filter(p =>
+      (p.title || '').toLowerCase().includes(currentSearch) ||
+      (p.description || '').toLowerCase().includes(currentSearch) ||
+      (p.category || '').toLowerCase().includes(currentSearch)
+    );
+  }
+  if (currentCat !== 'all') {
+    list = list.filter(p => p.category === currentCat);
+  }
+  if (!list.length) {
+    wall.innerHTML = `<div class="empty-state"><div class="big-icon">🗂️</div><div>${I18N.t('admin.empty')}</div></div>`;
+    return;
+  }
+  // 磁贴卡片 (封面区: 4:3封面图; hover 3D翻转或 cover_auto=1 自动轮播)
+  wall.innerHTML = list.map((p, i) => {
+    const hasCover = !!p.cover_url;
+    const autoFl = hasCover && (parseInt(p.cover_auto) || 0) === 1 ? ' auto-flip' : '';
+    return `
+    <div class="tile" style="--tile-color:${p.color || '#6366f1'};animation-delay:${i * 0.04}s" onclick="openDetail(${p.id})">
+      ${p.featured ? '<span class="featured-badge">✨ Featured</span>' : ''}
+      <div class="tile-top">
+        <div class="cover3d ${hasCover ? 'has-cover' : ''}${autoFl}" style="${autoFl ? `--flip-delay:${(i % 5) * 0.4}s` : ''}">
+          <div class="cover-face cover-front">
+            ${hasCover ? `<img src="${escapeAttr(p.cover_url)}" alt="" draggable="false" style="--cover-rotate:${parseInt(p.cover_rotate)||0}deg">`
+                        : `<div class="tile-icon">${p.icon || '📦'}</div>`}
+          </div>
+          <div class="cover-face cover-back">
+            <div class="tile-icon">${p.icon || '📦'}</div>
+          </div>
+        </div>
+      </div>
+      <div class="tile-body">
+        <h3>${escapeHtml(p.title)}</h3>
+        <div class="tile-desc">${escapeHtml(p.description || '')}</div>
+        <div class="tile-meta">
+          <span class="cat-tag">${catLabel(p.category)}</span>
+          <span class="view-hint">${I18N.t('card.view')} →</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function escapeAttr(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML.replace(/"/g, '&quot;');
+}
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s == null ? '' : String(s);
+  return div.innerHTML;
+}
+
+// ── 封面 hover 3D 翻转 / 自动轮播 (CSS 处理, 无需 JS) ──
+
+// ── 详情弹层 ──
+function openDetail(id) {
+  const p = allProjects.find(x => x.id === id);
+  if (!p) return;
+  const mi = document.getElementById('dmIcon');
+  if (p.cover_url) {
+    mi.classList.add('has-cover');
+    mi.innerHTML = `<img src="${escapeAttr(p.cover_url)}" alt="" draggable="false" style="--cover-rotate:${parseInt(p.cover_rotate)||0}deg">`;
+  } else {
+    mi.classList.remove('has-cover');
+    mi.textContent = p.icon || '📦';
+  }
+  mi.style.setProperty('--tile-color', p.color || '#6366f1');
+  document.getElementById('dmTitle').textContent = p.title;
+  document.getElementById('dmCat').textContent = catLabel(p.category) + (p.featured ? ' · ✨ Featured' : '');
+  document.getElementById('dmDesc').textContent = p.description || I18N.t('detail.no_desc');
+  const links = [];
+  if (p.github_url) links.push({ type: 'github', label: 'GitHub', url: p.github_url });
+  if (p.tutorial_url) links.push({ type: 'doc', label: I18N.t('detail.tutorial'), url: p.tutorial_url });
+  if (p.tutorial2_url) links.push({ type: 'doc', label: '图文教程 2', url: p.tutorial2_url });
+  if (p.youtube_url) links.push({ type: 'youtube', label: I18N.t('detail.youtube'), url: p.youtube_url });
+  if (p.bilibili_url) links.push({ type: 'bilibili', label: I18N.t('detail.bilibili'), url: p.bilibili_url });
+  document.getElementById('dmLinks').innerHTML = links.length
+    ? links.map(l => `
+        <a class="link-btn" href="${l.url}" target="_blank" rel="noopener">
+          <span class="lb-icon">${brandIcon(l.type)}</span><span>${l.label}</span>
+          <span class="lb-arrow">↗</span>
+        </a>`).join('')
+    : `<div class="empty-state"><div class="big-icon">🔗</div><div>${I18N.t('card.no_link')}</div></div>`;
+  document.getElementById('detailModal').classList.add('open');
+}
+// 真实品牌 logo (内联 SVG)
+function brandIcon(type) {
+  switch (type) {
+    case 'github':
+      return `<svg class="b-logo gh" viewBox="0 0 24 24" fill="#f0f0f0"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>`;
+    case 'youtube':
+      return `<svg class="b-logo yt" viewBox="0 0 24 24" fill="#FF0000"><path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z"/></svg>`;
+    case 'bilibili':
+          return `<svg class="b-logo bili" viewBox="0 0 24 24" fill="#00A1D6"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z"/></svg>`;
+    default: // doc
+      return `<svg class="b-logo doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+  }
+}
+function closeDetail() { document.getElementById('detailModal').classList.remove('open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
+
+// ── 数据加载 ──
+async function loadAll() {
+  try {
+    const [projRes, catRes, cfgRes] = await Promise.all([
+      fetch('/api/projects'), fetch('/api/categories'), fetch('/api/config')
+    ]);
+    allProjects = await projRes.json();
+    cats = await catRes.json();
+    const cfg = await cfgRes.json();
+    // 分类 chips
+    const allChip = { name: 'all', label: I18N.t('filter.all'), count: allProjects.length, icon: '🗂️' };
+    const filterChips = [allChip, ...cats.map(c => ({ name: c.name, label: c.label, count: c.count, icon: c.icon }))];
+    document.getElementById('filters').innerHTML = filterChips.map(c =>
+      `<button class="chip ${c.name === 'all' ? 'active' : ''}" data-cat="${c.name}" onclick="setCat('${c.name}')">
+        ${c.icon} ${c.label}${c.name === 'all' ? `<span class="cnt on">${c.count}</span>` : `<span class="cnt">${c.count}</span>`}
+      </button>`).join('');
+    if (cfg.auth_enabled) document.getElementById('adminBtn').style.display = 'flex';
+    document.getElementById('countBadge').innerHTML =
+      `🚀 ${I18N.t('hero.count').replace('{count}', cfg.count)}`;
+    renderWall();
+  } catch (e) {
+    document.getElementById('wall').innerHTML =
+      `<div class="empty-state"><div class="big-icon">⚠️</div><div>${I18N.t('common.error')}</div></div>`;
+  }
+}
+loadAll();
+</script>
+{% endblock %}

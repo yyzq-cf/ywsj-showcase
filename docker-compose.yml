@@ -1,0 +1,12 @@
+services:
+  showcase:
+    image: ywsj/showcase:latest
+    container_name: showcase
+    ports:
+      - "5202:5200"
+    volumes:
+      - ./data:/data
+    environment:
+      - APP_VERSION=v0.0.0
+      - TZ=Asia/Shanghai
+    restart: always

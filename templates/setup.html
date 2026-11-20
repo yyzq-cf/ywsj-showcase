@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ t('setup.title') }} · Showcase{% endblock %}
+{% block body %}
+<button class="icon-btn" style="position:fixed;top:20px;right:20px;z-index:150" onclick="toggleTheme()">
+  <span id="themeIcon">🌙</span>
+</button>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">🚀</div>
+    <h2>{{ t('setup.title') }}</h2>
+    <p class="auth-sub">首次使用，创建管理员账号</p>
+    {% if error_key %}
+    <div class="auth-err">{{ t(error_key, default=error_key) }}</div>
+    {% endif %}
+    <form method="POST">
+      <div class="auth-field">
+        <label>{{ t('setup.username') }}</label>
+        <input type="text" name="username" value="{{ username or '' }}" autofocus required>
+      </div>
+      <div class="auth-field">
+        <label>{{ t('setup.password') }}</label>
+        <input type="password" name="password" required>
+      </div>
+      <div class="auth-field">
+        <label>{{ t('setup.confirm') }}</label>
+        <input type="password" name="confirm" required>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ t('setup.submit') }}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+# 数据目录（含用户配置、API Key、数据库）绝不提交
+data/
+
+__pycache__/
+*.pyc
+*.sqlite
+*.db
+.venv/
+venv/
+.env
+*.log

@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}📬 联系合作 · Showcase{% endblock %}
+{% block body %}
+<!-- 导航栏 -->
+<nav class="navbar">
+  <a href="/" class="nav-brand">
+    <span class="logo">{{ navbar_icon or '🚀' }}</span>
+    <span>{{ navbar_title or t('hero.title') }}</span>
+  </a>
+  <div class="nav-links">
+    <a href="/" class="nav-link-item {{ 'active' if request.path == '/' else '' }}">🏠 {{ t('nav.home') }}</a>
+    <a href="/vps" class="nav-link-item {{ 'active' if request.path == '/vps' else '' }}">🖥️ {{ t('vps.title') }}</a>
+    <a href="/social" class="nav-link-item {{ 'active' if request.path == '/social' else '' }}">📱 {{ t('social.title') }}</a>
+    <a href="/contact" class="nav-link-item {{ 'active' if request.path == '/contact' else '' }}">📬 {{ t('contact.title') }}</a>
+  </div>
+  <div class="nav-actions">
+    <div class="lang-switch" id="langSwitch">
+      <button data-lang="zh" class="lang-zh" title="中文">中</button>
+      <button data-lang="en" class="lang-en" title="English">EN</button>
+    </div>
+    <button class="icon-btn" onclick="toggleTheme()" title="主题切换"><span id="themeIcon">🌙</span></button>
+    <a href="/admin" class="icon-btn" title="{{ t('nav.admin') }}" id="adminBtn" style="display:none">
+      <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+    </a>
+    <a href="https://github.com/yyzq-cf" target="_blank" class="icon-btn" title="GitHub">
+      <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+    </a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<header class="hero">
+  {% if avatar_url %}
+  <div class="hero-avatar">
+    <img src="{{ avatar_url }}" alt="avatar" loading="lazy">
+  </div>
+  {% endif %}
+  <h1>📬 {{ t('contact.title') }}</h1>
+  <p class="sub">{{ t('contact.subtitle') }}</p>
+</header>
+
+<!-- 联系内容 -->
+<main class="contact-page">
+  <div class="loading-wall" id="contactLoading"><div class="spinner"></div><div>{{ t('common.loading') }}</div></div>
+  <div id="contactContent" style="display:none"></div>
+</main>
+
+<footer class="footer">
+  <p>{{ t('hero.title') }} · <a href="https://github.com/yyzq-cf" target="_blank">yyzq-cf</a> · v{{ APP_VERSION }}</p>
+  {% if icp_beian or gongan_beian %}
+  <p class="beian-links">
+    {% if icp_beian %}<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">ICP备案：{{ icp_beian }}</a>{% endif %}
+    {% if icp_beian and gongan_beian %}<span class="beian-sep">·</span>{% endif %}
+    {% if gongan_beian %}<a href="https://www.beian.gov.cn/" target="_blank" rel="noopener">🛡️ {{ gongan_beian }}</a>{% endif %}
+  </p>
+  {% endif %}
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 语言切换
+document.querySelectorAll('#langSwitch button').forEach(b => {
+  b.classList.toggle('active', b.dataset.lang === I18N.lang);
+  b.onclick = () => {
+    I18N.setLang(b.dataset.lang);
+    fetch('/api/language', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({lang: b.dataset.lang}) })
+      .then(() => location.reload());
+  };
+});
+
+function qrHtml(item) {
+  // 联系方式: 值 + 可点击跳转 + 二维码弹窗
+  const value = (item.value || '').trim();
+  const href = (item.href || '').trim();
+  let valueHtml = value;
+  if (href) valueHtml = `<a href="${escapeAttr(href)}" ${/^https?:/i.test(href) ? 'target="_blank" rel="noopener"' : ''}>${escapeHtml(value)}${/^https?:/i.test(href) ? ' ↗' : ''}</a>`;
+  return `
+  <div class="contact-card">
+    <div class="contact-icon" style="--tile-color:${item.color || '#6366f1'}"><span>${escapeHtml(item.icon || '📞')}</span></div>
+    <div class="contact-info">
+      <strong>${escapeHtml(item.name)}</strong>
+      <div class="contact-actions">
+        <code class="contact-value">${valueHtml}</code>
+        ${item.qr_url ? `<button class="qr-btn" onclick="showQr('${escapeAttr(item.qr_url)}','${escapeAttr(item.name)}')" title="查看二维码">📷 扫码</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderContact(data) {
+  const content = document.getElementById('contactContent');
+  document.getElementById('contactLoading').style.display = 'none';
+  content.style.display = 'block';
+  const contacts = data.contacts || [];
+  const coops = data.coops || [];
+  const platforms = data.platforms || [];
+  let html = '';
+
+  if (contacts.length) {
+    html += `
+    <section class="contact-block">
+      <h2 class="contact-heading">💬 ${I18N.t('contact.methods')}</h2>
+      <div class="contact-grid">${contacts.map(qrHtml).join('')}</div>
+    </section>`;
+  }
+  if (coops.length) {
+    html += `
+    <section class="contact-block">
+      <h2 class="contact-heading">🤝 ${I18N.t('contact.cooperation')}</h2>
+      <div class="coop-grid">${coops.map(c => `
+        <div class="coop-card">
+          <div class="coop-icon">${escapeHtml(c.icon || '🤝')}</div>
+          <h3>${escapeHtml(c.title || '')}</h3>
+          <p>${escapeHtml(c.description || '')}</p>
+        </div>`).join('')}</div>
+    </section>`;
+  }
+  if (platforms.length) {
+    html += `
+    <section class="contact-block">
+      <h2 class="contact-heading">🌐 ${I18N.t('contact.platforms')}</h2>
+      <p class="platform-hint">${I18N.t('contact.platforms_hint')}</p>
+      <div class="platform-links">${platforms.map(p => `
+        <a class="platform-chip" href="${escapeAttr(p.url || '#')}" target="_blank" rel="noopener">${escapeHtml(p.icon || '')} ${escapeHtml(p.label || '')}</a>`).join('')}</div>
+    </section>`;
+  }
+  if (!html) {
+    html = `<div class="empty-state"><div class="big-icon">📬</div><div>${I18N.t('contact.empty')}</div></div>`;
+  }
+  content.innerHTML = html;
+}
+
+// 二维码查看弹层
+let qrModalEl = null;
+function showQr(url, name) {
+  if (!qrModalEl) {
+    qrModalEl = document.createElement('div');
+    qrModalEl.className = 'modal-overlay open';
+    qrModalEl.style.zIndex = '300';
+    qrModalEl.innerHTML = `
+      <div class="modal" style="max-width:360px;text-align:center">
+        <div class="modal-head"><div style="font-size:18px;font-weight:800" id="qrModalTitle"></div><button class="modal-close" onclick="closeQr()">✕</button></div>
+        <div class="modal-body">
+          <img id="qrModalImg" src="" alt="二维码" style="width:260px;height:260px;object-fit:contain;border-radius:12px;border:1px solid var(--border)">
+          <p style="font-size:13px;color:var(--muted);margin-top:12px">📱 打开对应应用扫一扫</p>
+        </div>
+      </div>`;
+    qrModalEl.addEventListener('click', e => { if (e.target === qrModalEl) closeQr(); });
+    document.body.appendChild(qrModalEl);
+  }
+  document.getElementById('qrModalTitle').textContent = name + ' 二维码';
+  document.getElementById('qrModalImg').src = url;
+  qrModalEl.style.display = 'flex';
+}
+function closeQr() { if (qrModalEl) qrModalEl.style.display = 'none'; }
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+function escapeAttr(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;'); }
+
+(async () => {
+  try {
+    const [data, cfg] = await Promise.all([
+      (await fetch('/api/contact')).json(),
+      (await fetch('/api/config')).json()
+    ]);
+    if (cfg.auth_enabled) document.getElementById('adminBtn').style.display = 'flex';
+    renderContact(data);
+  } catch (e) {
+    document.getElementById('contactLoading').innerHTML = `<div class="empty-state"><div class="big-icon">⚠️</div><div>${I18N.t('common.error')}</div></div>`;
+  }
+})();
+</script>
+{% endblock %}
