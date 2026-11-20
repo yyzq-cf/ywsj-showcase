@@ -35,6 +35,7 @@
     <button class="chip" data-tab="categories" onclick="switchTab('categories')">🗂️ 分类</button>
     <button class="chip" data-tab="vps" onclick="switchTab('vps')">🖥️ VPS推荐</button>
     <button class="chip" data-tab="social" onclick="switchTab('social')">📱 社交媒体</button>
+    <button class="chip" data-tab="about" onclick="switchTab('about')">👤 关于我</button>
     <button class="chip" data-tab="contact" onclick="switchTab('contact')">📬 联系</button>
     <button class="chip" data-tab="account" onclick="switchTab('account')">👤 账号</button>
     <button class="chip" data-tab="settings" onclick="switchTab('settings')">⚙️ 站点设置</button>
@@ -118,6 +119,46 @@
       <button class="btn btn-primary" style="width:100%" onclick="saveSocialPageInfo()">保存页面信息</button>
     </div>
     <div id="socialLinksList" style="display:grid;gap:14px"></div>
+  </div>
+
+  <!-- 关于我管理 tab -->
+  <div class="tab-pane" id="tab-about" style="display:none">
+    <div class="admin-toolbar">
+      <h2>👤 关于我管理</h2>
+    </div>
+    <!-- 关于页页面信息设置 -->
+    <div class="auth-card" style="width:100%;max-width:720px;margin:0 0 20px;background:var(--card)">
+      <div class="auth-logo">📝</div>
+      <h2 style="text-align:center">关于我页面信息</h2>
+      <p class="auth-sub">自定义关于页的标题与副标题，留空则使用默认文案</p>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面标题</label>
+        <input type="text" id="aboutSetTitle" placeholder="留空用默认：关于我">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面副标题</label>
+        <input type="text" id="aboutSetSubtitle" placeholder="留空用默认：云计算 · 数码科技 · Linux服务器...">
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="saveAboutPageInfo()">保存页面信息</button>
+    </div>
+
+    <!-- 内容条目 -->
+    <div class="auth-card" style="width:100%;max-width:880px;margin:0 0 20px;background:var(--card)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:17px;font-weight:800">📋 内容条目</h2>
+        <button class="btn btn-primary btn-sm" onclick="openAboutItemModal()">➕ 新增</button>
+      </div>
+      <div id="aboutItemsList" style="display:grid;gap:10px"></div>
+    </div>
+
+    <!-- 技能标签 -->
+    <div class="auth-card" style="width:100%;max-width:880px;margin:0 0 20px;background:var(--card)">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:17px;font-weight:800">🛠️ 技能标签</h2>
+        <button class="btn btn-primary btn-sm" onclick="openAboutSkillModal()">➕ 新增</button>
+      </div>
+      <div id="aboutSkillsList" style="display:grid;gap:10px"></div>
+    </div>
   </div>
 
   <!-- 联系管理 tab -->
@@ -566,6 +607,63 @@
   </div>
 </div>
 
+<!-- 关于内容条目弹窗 -->
+<div class="modal-overlay" id="aboutItemModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="aboutItemModalTitle">➕ 新增内容</div>
+      <button class="modal-close" onclick="closeAboutItemModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>条目名称 *</label>
+            <input type="text" id="aiLabel" placeholder="如：专注领域 / 分享内容 / 创作数据">
+          </div>
+          <div class="field">
+            <label>图标</label>
+            <div class="icon-pick">
+              <input type="text" id="aiIcon" placeholder="emoji 或图片URL" maxlength="200">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openIconPicker('aiIcon')">🎨</button>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>内容文字 *</label>
+          <textarea id="aiText" rows="3" placeholder="如：云计算、数码科技、Linux服务器运维" style="resize:vertical"></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeAboutItemModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveAboutItem()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 关于技能弹窗 -->
+<div class="modal-overlay" id="aboutSkillModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="aboutSkillModalTitle">➕ 新增技能</div>
+      <button class="modal-close" onclick="closeAboutSkillModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field">
+          <label>技能名称 *</label>
+          <input type="text" id="asName" placeholder="如：Linux / Docker / 服务器运维">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-ghost" onclick="closeAboutSkillModal()">{{ t('admin.cancel') }}</button>
+        <button class="btn btn-primary" onclick="saveAboutSkill()">{{ t('admin.save') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 联系方式弹窗 -->
 <div class="modal-overlay" id="contactItemModal">
   <div class="modal">
@@ -748,13 +846,14 @@ document.querySelectorAll('#langSwitch button').forEach(b => {
 
 function switchTab(t) {
   document.querySelectorAll('.chip[data-tab]').forEach(c => c.classList.toggle('active', c.dataset.tab === t));
-  ['projects','categories','vps','social','contact','account','settings'].forEach(x => {
+  ['projects','categories','vps','social','about','contact','account','settings'].forEach(x => {
     document.getElementById('tab-' + x).style.display = (x === t) ? 'block' : 'none';
   });
   if (t === 'projects') renderProjects();
   if (t === 'categories') renderCats();
   if (t === 'vps') loadVpsAdmin();
   if (t === 'social') loadSocialAdmin();
+  if (t === 'about') loadAboutAdmin();
   if (t === 'contact') loadContactAdmin();
   if (t === 'account') loadAccount();
   if (t === 'settings') loadSettings();
@@ -1284,6 +1383,156 @@ async function saveSocialAdmin() {
   const res = await fetch('/api/social');
   socialLinks = await res.json();
   renderSocialAdmin();
+}
+
+// ── 关于我管理 ──
+let aboutItems = [];
+let aboutSkills = [];
+let editingAboutItem = null;
+let editingAboutSkill = null;
+
+async function loadAboutAdmin() {
+  try {
+    const [res, settingsRes] = await Promise.all([
+      fetch('/api/about'),
+      fetch('/api/settings')
+    ]);
+    const data = await res.json();
+    aboutItems = data.items || [];
+    aboutSkills = data.skills || [];
+    const s = await settingsRes.json();
+    document.getElementById('aboutSetTitle').value = s.about_title || '';
+    document.getElementById('aboutSetSubtitle').value = s.about_subtitle || '';
+    renderAboutAdmin();
+  } catch (e) { /* 静默 */ }
+}
+async function saveAboutPageInfo() {
+  const data = {
+    about_title: document.getElementById('aboutSetTitle').value,
+    about_subtitle: document.getElementById('aboutSetSubtitle').value,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) Toast.success(I18N.t('common.saved'));
+  else Toast.error(I18N.t('common.error'));
+}
+
+function renderAboutAdmin() {
+  const itemWrap = document.getElementById('aboutItemsList');
+  const skillWrap = document.getElementById('aboutSkillsList');
+  const iconOf = v => { if (!v) return '•'; if (/^https?:/i.test(v)) return `<img src="${escapeAttr(v)}" style="width:22px;height:22px;object-fit:contain;border-radius:4px">`; return escapeHtml(v); };
+  itemWrap.innerHTML = aboutItems.length ? aboutItems.map((it, idx) => `
+    <div class="vps-admin-card">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon" style="min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center">${iconOf(it.icon)}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title"><span class="sort-badge">${idx + 1}</span> ${escapeHtml(it.label)}</div>
+          <div class="vps-admin-desc">${escapeHtml(it.text || '')}</div>
+        </div>
+        <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveAboutItem(${it.id}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveAboutItem(${it.id}, 1)" ${idx === aboutItems.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openAboutItemModal(${it.id})">✏️ 编辑</button>
+          <button class="btn btn-danger btn-sm" onclick="delAboutItem(${it.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('') : '<div class="empty-state"><div class="big-icon">📋</div><div>暂无内容条目</div></div>';
+
+  skillWrap.innerHTML = aboutSkills.length ? aboutSkills.map((s, idx) => `
+    <div class="vps-admin-card">
+      <div class="vps-admin-head">
+        <div class="vps-admin-info">
+          <div class="vps-admin-title"><span class="sort-badge">${idx + 1}</span> ${escapeHtml(s.name)}</div>
+        </div>
+        <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveAboutSkill(${s.id}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveAboutSkill(${s.id}, 1)" ${idx === aboutSkills.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="openAboutSkillModal(${s.id})">✏️ 编辑</button>
+          <button class="btn btn-danger btn-sm" onclick="delAboutSkill(${s.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('') : '<div class="empty-state"><div class="big-icon">🛠️</div><div>暂无技能标签</div></div>';
+}
+
+function openAboutItemModal(id) {
+  editingAboutItem = id || null;
+  const it = id ? aboutItems.find(x => x.id === id) : null;
+  document.getElementById('aiLabel').value = it ? it.label : '';
+  document.getElementById('aiText').value = it ? it.text : '';
+  document.getElementById('aiIcon').value = it ? it.icon : '';
+  document.getElementById('aboutItemModal').classList.add('open');
+}
+async function saveAboutItem() {
+  const data = {
+    label: document.getElementById('aiLabel').value.trim(),
+    text: document.getElementById('aiText').value.trim(),
+    icon: document.getElementById('aiIcon').value.trim(),
+    sort_order: editingAboutItem ? (aboutItems.find(x => x.id === editingAboutItem) || {}).sort_order || 0 : (aboutItems.length + 1),
+  };
+  if (!data.label) { Toast.error('请输入条目名称'); return; }
+  const url = editingAboutItem ? `/api/about/items/${editingAboutItem}` : '/api/about/items';
+  const res = await fetch(url, {
+    method: editingAboutItem ? 'PUT' : 'POST',
+    headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) { closeAboutItemModal(); loadAboutAdmin(); Toast.success(I18N.t('common.saved')); }
+  else Toast.error(I18N.t('common.error'));
+}
+function closeAboutItemModal() { document.getElementById('aboutItemModal').classList.remove('open'); }
+async function delAboutItem(id) {
+  if (!confirm('确定删除这条内容?')) return;
+  await fetch(`/api/about/items/${id}`, { method: 'DELETE' });
+  loadAboutAdmin(); Toast.success(I18N.t('common.deleted'));
+}
+async function moveAboutItem(id, dir) {
+  const idx = aboutItems.findIndex(x => x.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= aboutItems.length) return;
+  const a = aboutItems[idx], b = aboutItems[target];
+  await fetch(`/api/about/items/${a.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...a, sort_order: b.sort_order || 0}) });
+  await fetch(`/api/about/items/${b.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...b, sort_order: a.sort_order || 0}) });
+  loadAboutAdmin();
+}
+function openAboutSkillModal(id) {
+  editingAboutSkill = id || null;
+  const s = id ? aboutSkills.find(x => x.id === id) : null;
+  document.getElementById('asName').value = s ? s.name : '';
+  document.getElementById('aboutSkillModal').classList.add('open');
+}
+async function saveAboutSkill() {
+  const name = document.getElementById('asName').value.trim();
+  if (!name) { Toast.error('请输入技能名称'); return; }
+  const data = {
+    name,
+    sort_order: editingAboutSkill ? (aboutSkills.find(x => x.id === editingAboutSkill) || {}).sort_order || 0 : (aboutSkills.length + 1),
+  };
+  const url = editingAboutSkill ? `/api/about/skills/${editingAboutSkill}` : '/api/about/skills';
+  const res = await fetch(url, {
+    method: editingAboutSkill ? 'PUT' : 'POST',
+    headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) { closeAboutSkillModal(); loadAboutAdmin(); Toast.success(I18N.t('common.saved')); }
+  else Toast.error(I18N.t('common.error'));
+}
+function closeAboutSkillModal() { document.getElementById('aboutSkillModal').classList.remove('open'); }
+async function delAboutSkill(id) {
+  if (!confirm('确定删除这个技能?')) return;
+  await fetch(`/api/about/skills/${id}`, { method: 'DELETE' });
+  loadAboutAdmin(); Toast.success(I18N.t('common.deleted'));
+}
+async function moveAboutSkill(id, dir) {
+  const idx = aboutSkills.findIndex(x => x.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= aboutSkills.length) return;
+  const a = aboutSkills[idx], b = aboutSkills[target];
+  await fetch(`/api/about/skills/${a.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...a, sort_order: b.sort_order || 0}) });
+  await fetch(`/api/about/skills/${b.id}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...b, sort_order: a.sort_order || 0}) });
+  loadAboutAdmin();
 }
 
 // ── 上移/下移 (随时调整显示顺序) ──

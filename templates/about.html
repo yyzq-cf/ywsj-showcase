@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}👤 {{ t('about.title') }} · Showcase{% endblock %}
+{% block title %}👤 {{ about_title or t('about.title') }} · Showcase{% endblock %}
 {% block body %}
 <!-- 导航栏 -->
 <nav class="navbar">
@@ -9,9 +9,9 @@
   </a>
   <div class="nav-links">
     <a href="/" class="nav-link-item {{ 'active' if request.path == '/' else '' }}">🏠 {{ t('nav.home') }}</a>
-    <a href="/about" class="nav-link-item {{ 'active' if request.path == '/about' else '' }}">👤 {{ t('about.title') }}</a>
     <a href="/vps" class="nav-link-item {{ 'active' if request.path == '/vps' else '' }}">🖥️ {{ t('vps.title') }}</a>
     <a href="/social" class="nav-link-item {{ 'active' if request.path == '/social' else '' }}">📱 {{ t('social.title') }}</a>
+    <a href="/about" class="nav-link-item {{ 'active' if request.path == '/about' else '' }}">👤 {{ about_title or t('about.title') }}</a>
     <a href="/contact" class="nav-link-item {{ 'active' if request.path == '/contact' else '' }}">📬 {{ t('contact.title') }}</a>
   </div>
   <div class="nav-actions">
@@ -36,35 +36,14 @@
     <img src="{{ avatar_url }}" alt="avatar" loading="lazy">
   </div>
   {% endif %}
-  <h1>{{ t('about.title') }}</h1>
-  <p class="sub">{{ t('about.subtitle') }}</p>
+  <h1 id="aboutTitle">{{ about_title or t('about.title') }}</h1>
+  <p class="sub" id="aboutSub">{{ about_subtitle or t('about.subtitle') }}</p>
 </header>
 
 <!-- 关于内容 -->
 <main class="about-page">
-  <!-- 个人介绍 -->
-  <section class="about-block">
-    <h2 class="about-heading">{{ t('about.hello') }}</h2>
-    <p class="about-bio">{{ t('about.bio') }}</p>
-    <div class="about-content">
-      <p><strong>{{ t('about.focus') }}</strong>：{{ t('about.focus_val') }}</p>
-      <p><strong>{{ t('about.share') }}</strong>：{{ t('about.share_val') }}</p>
-      <p><strong>{{ t('about.stats') }}</strong>：{{ t('about.stats_val', count='342') }}</p>
-      <p><strong>{{ t('about.website') }}</strong>：<a href="https://www.ywsj365.com" target="_blank" rel="noopener">www.ywsj365.com</a> - {{ t('about.website_val') }}</p>
-      <p><strong>{{ t('about.coop') }}</strong>：{{ t('about.coop_val') }}</p>
-      <p><strong>{{ t('about.idea') }}</strong>：{{ t('about.idea_val') }}</p>
-    </div>
-  </section>
-
-  <!-- 技能标签 -->
-  <section class="about-block">
-    <h2 class="about-heading">{{ t('about.skills') }}</h2>
-    <div class="skill-tags">
-      {% for skill in t('about.skill_list') %}
-      <span class="skill-tag">{{ skill }}</span>
-      {% endfor %}
-    </div>
-  </section>
+  <div class="loading-wall" id="aboutLoading"><div class="spinner"></div><div>{{ t('common.loading') }}</div></div>
+  <div id="aboutContent" style="display:none"></div>
 </main>
 
 <footer class="footer">
@@ -90,11 +69,58 @@ document.querySelectorAll('#langSwitch button').forEach(b => {
       .then(() => location.reload());
   };
 });
-(async () => {
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+function escapeAttr(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;'); }
+
+async function loadAbout() {
   try {
-    const cfg = await (await fetch('/api/config')).json();
+    const [res, cfgRes] = await Promise.all([
+      fetch('/api/about'),
+      fetch('/api/config')
+    ]);
+    const data = await res.json();
+    const cfg = await cfgRes.json();
     if (cfg.auth_enabled) document.getElementById('adminBtn').style.display = 'flex';
-  } catch (e) {}
-})();
+    renderAbout(data);
+  } catch (e) {
+    document.getElementById('aboutLoading').innerHTML = `<div class="empty-state"><div class="big-icon">⚠️</div><div>${I18N.t('common.error')}</div></div>`;
+  }
+}
+
+function renderAbout(data) {
+  const content = document.getElementById('aboutContent');
+  document.getElementById('aboutLoading').style.display = 'none';
+  content.style.display = 'block';
+  const items = data.items || [];
+  const skills = data.skills || [];
+  let html = '';
+
+  if (items.length) {
+    html += `
+    <section class="about-block">
+      <h2 class="about-heading">${I18N.t('about.hello')}</h2>
+      <p class="about-bio">${I18N.t('about.bio')}</p>
+      <div class="about-content">${items.map(it => `
+        <p>${it.icon ? `<span style="margin-right:4px">${escapeHtml(it.icon)}</span>` : ''}<strong>${escapeHtml(it.label)}</strong>：${escapeHtml(it.text)}</p>
+      `).join('')}</div>
+    </section>`;
+  }
+
+  if (skills.length) {
+    html += `
+    <section class="about-block">
+      <h2 class="about-heading">${I18N.t('about.skills')}</h2>
+      <div class="skill-tags">${skills.map(s => `<span class="skill-tag">${escapeHtml(s.name)}</span>`).join('')}</div>
+    </section>`;
+  }
+
+  if (!html) {
+    html = `<div class="empty-state"><div class="big-icon">👤</div><div>${I18N.t('about.empty')}</div></div>`;
+  }
+  content.innerHTML = html;
+}
+
+loadAbout();
 </script>
 {% endblock %}

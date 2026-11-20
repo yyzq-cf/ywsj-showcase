@@ -117,6 +117,7 @@ TRANSLATIONS = {
         'about.idea_val': '技术赋能生活，在折腾中成长，在分享中进步',
         'about.skills': '🛠️ 技能树',
         'about.skill_list': ['Linux', '云计算', 'Docker', '服务器运维', 'AI工具', '开源项目', '短视频创作', 'NAS'],
+        'about.empty': '暂无关于内容，请到后台添加',
 
         # 登录
         'login.title': '登录',
@@ -270,6 +271,7 @@ TRANSLATIONS = {
         'about.idea_val': 'Tech empowers life; grow by tinkering, improve by sharing',
         'about.skills': '🛠️ Skills',
         'about.skill_list': ['Linux', 'Cloud Computing', 'Docker', 'Server Ops', 'AI Tools', 'Open Source', 'Video Creation', 'NAS'],
+        'about.empty': 'No about content yet, add it in admin',
 
         'login.title': 'Login',
         'login.username': 'Username',

@@ -257,6 +257,20 @@ def init_db():
         sort_order INTEGER DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now','localtime'))
     );
+    CREATE TABLE IF NOT EXISTS about_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT DEFAULT '',
+        text TEXT DEFAULT '',
+        icon TEXT DEFAULT '',
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS about_skills (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
     ''')
     db.commit()
     # 确保上传目录存在
@@ -736,6 +750,109 @@ def api_delete_social(sid):
     return jsonify({'ok': True})
 
 
+# ── 关于页 API ──────────────────────────────────────────────────────
+@app.route('/api/about')
+def api_about():
+    """返回关于页全部数据（公开）：内容条目 + 技能标签"""
+    db = get_db()
+    items = db.execute(
+        'SELECT * FROM about_items ORDER BY sort_order ASC, id ASC').fetchall()
+    skills = db.execute(
+        'SELECT * FROM about_skills ORDER BY sort_order ASC, id ASC').fetchall()
+    return jsonify({
+        'items': [dict(i) for i in items],
+        'skills': [dict(s) for s in skills],
+    })
+
+
+@app.route('/api/about/items', methods=['POST'])
+@require_auth
+def api_create_about_item():
+    data = request.get_json(silent=True) or request.form
+    label = (data.get('label') or '').strip()
+    if not label:
+        return jsonify({'error': 'missing_label'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO about_items (label, text, icon, sort_order) VALUES (?,?,?,?)',
+        (label, (data.get('text') or '').strip(),
+         (data.get('icon') or '').strip(),
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM about_items WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/about/items/<int:iid>', methods=['PUT'])
+@require_auth
+def api_update_about_item(iid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM about_items WHERE id=?', (iid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE about_items SET label=?, text=?, icon=?, sort_order=? WHERE id=?',
+        ((data.get('label', row['label']) or '').strip(),
+         (data.get('text', row['text']) or '').strip(),
+         (data.get('icon', row['icon']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), iid))
+    db.commit()
+    updated = db.execute('SELECT * FROM about_items WHERE id=?', (iid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/about/items/<int:iid>', methods=['DELETE'])
+@require_auth
+def api_delete_about_item(iid):
+    db = get_db()
+    db.execute('DELETE FROM about_items WHERE id=?', (iid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/about/skills', methods=['POST'])
+@require_auth
+def api_create_about_skill():
+    data = request.get_json(silent=True) or request.form
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'missing_name'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO about_skills (name, sort_order) VALUES (?,?)',
+        (name, int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM about_skills WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/about/skills/<int:sid>', methods=['PUT'])
+@require_auth
+def api_update_about_skill(sid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM about_skills WHERE id=?', (sid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE about_skills SET name=?, sort_order=? WHERE id=?',
+        ((data.get('name', row['name']) or '').strip(),
+         int(data.get('sort_order', row['sort_order']) or 0), sid))
+    db.commit()
+    updated = db.execute('SELECT * FROM about_skills WHERE id=?', (sid,)).fetchone()
+    return jsonify(dict(updated))
+
+
+@app.route('/api/about/skills/<int:sid>', methods=['DELETE'])
+@require_auth
+def api_delete_about_skill(sid):
+    db = get_db()
+    db.execute('DELETE FROM about_skills WHERE id=?', (sid,))
+    db.commit()
+    return jsonify({'ok': True})
+
+
 # ── 联系页公开 API ──────────────────────────────────────────────────
 @app.route('/api/contact')
 def api_contact():
@@ -1061,6 +1178,8 @@ def api_get_settings():
         'social_title': get_setting('social_title', default=''),
         'social_subtitle': get_setting('social_subtitle', default=''),
         'social_notice': get_setting('social_notice', default=''),
+        'about_title': get_setting('about_title', default=''),
+        'about_subtitle': get_setting('about_subtitle', default=''),
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),
@@ -1073,7 +1192,7 @@ def api_save_settings():
     data = request.get_json(silent=True) or request.form
     for key in ('hero_title', 'hero_subtitle', 'navbar_icon', 'navbar_title', 'custom_head',
                 'vps_title', 'vps_subtitle', 'vps_notice', 'social_title', 'social_subtitle',
-                'social_notice', 'icp_beian', 'gongan_beian', 'avatar_url'):
+                'social_notice', 'about_title', 'about_subtitle', 'icp_beian', 'gongan_beian', 'avatar_url'):
         if key in data:
             set_setting(key, (data.get(key) or '').strip())
     return jsonify({
@@ -1089,6 +1208,8 @@ def api_save_settings():
         'social_title': get_setting('social_title', default=''),
         'social_subtitle': get_setting('social_subtitle', default=''),
         'social_notice': get_setting('social_notice', default=''),
+        'about_title': get_setting('about_title', default=''),
+        'about_subtitle': get_setting('about_subtitle', default=''),
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),

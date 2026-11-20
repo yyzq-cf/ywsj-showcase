@@ -110,6 +110,7 @@ const I18N = (() => {
     "短视频创作",
     "NAS"
   ],
+  "about.empty": "暂无关于内容，请到后台添加",
   "login.title": "登录",
   "login.username": "用户名",
   "login.password": "密码",
@@ -253,6 +254,7 @@ const I18N = (() => {
     "Video Creation",
     "NAS"
   ],
+  "about.empty": "No about content yet, add it in admin",
   "login.title": "Login",
   "login.username": "Username",
   "login.password": "Password",
