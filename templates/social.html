@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import '_nav.html' as nav with context %}
 {% block title %}📱 社交媒体 · Showcase{% endblock %}
 {% block body %}
 <!-- 导航栏 -->
@@ -8,11 +9,7 @@
     <span>{{ navbar_title or t('hero.title') }}</span>
   </a>
   <div class="nav-links">
-    <a href="/" class="nav-link-item {{ 'active' if request.path == '/' else '' }}">🏠 {{ t('nav.home') }}</a>
-    <a href="/vps" class="nav-link-item {{ 'active' if request.path == '/vps' else '' }}">🖥️ {{ t('vps.title') }}</a>
-    <a href="/social" class="nav-link-item {{ 'active' if request.path == '/social' else '' }}">📱 {{ t('social.title') }}</a>
-    <a href="/about" class="nav-link-item {{ 'active' if request.path == '/about' else '' }}">👤 {{ about_title or t('about.title') }}</a>
-    <a href="/contact" class="nav-link-item {{ 'active' if request.path == '/contact' else '' }}">📬 {{ t('contact.title') }}</a>
+    {{ nav.nav_links() }}
   </div>
   <div class="nav-actions">
     <div class="lang-switch" id="langSwitch">

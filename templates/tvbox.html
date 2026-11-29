@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% import '_nav.html' as nav with context %}
+{% block title %}📺 {{ tvbox_title or t('tvbox.title') }} · Showcase{% endblock %}
+{% block body %}
+<!-- 导航栏 -->
+<nav class="navbar">
+  <a href="/" class="nav-brand">
+    <span class="logo">{{ navbar_icon or '🚀' }}</span>
+    <span>{{ navbar_title or t('hero.title') }}</span>
+  </a>
+  <div class="nav-links">
+    {{ nav.nav_links() }}
+  </div>
+  <div class="nav-actions">
+    <div class="lang-switch" id="langSwitch">
+      <button data-lang="zh" class="lang-zh" title="中文">中</button>
+      <button data-lang="en" class="lang-en" title="English">EN</button>
+    </div>
+    <button class="icon-btn" onclick="toggleTheme()" title="主题切换"><span id="themeIcon">🌙</span></button>
+    <a href="/admin" class="icon-btn" title="{{ t('nav.admin') }}" id="adminBtn" style="display:none">
+      <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+    </a>
+    <a href="https://github.com/yyzq-cf" target="_blank" class="icon-btn" title="GitHub">
+      <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+    </a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<header class="hero">
+  {% if avatar_url %}
+  <div class="hero-avatar">
+    <img src="{{ avatar_url }}" alt="avatar" loading="lazy">
+  </div>
+  {% endif %}
+  <h1 id="tvboxTitle">{{ tvbox_title or t('tvbox.title') }} <span class="count-badge" id="tvboxCount" style="display:none"></span></h1>
+  <p class="sub" id="tvboxSub">{{ tvbox_subtitle or t('tvbox.subtitle') }}</p>
+  {% if tvbox_notice %}
+  <div class="vps-notice" id="tvboxNotice"><span>📢</span> {{ tvbox_notice }}</div>
+  {% endif %}
+</header>
+
+<!-- TVBox 内容 -->
+<main class="tvbox-page">
+  <div class="tvbox-toolbar">
+    <div class="tvbox-search">
+      <input type="text" id="tvboxSearch" placeholder="{{ t('tvbox.search') }}">
+    </div>
+    <div class="tvbox-filters" id="tvboxFilters">
+      <button class="tv-chip active" data-f="all">📊 {{ t('tvbox.f_all') }} <b id="cAll">0</b></button>
+      <button class="tv-chip" data-f="ok">✅ {{ t('tvbox.f_ok') }} <b id="cOk">0</b></button>
+      <button class="tv-chip" data-f="bad">❌ {{ t('tvbox.f_bad') }} <b id="cBad">0</b></button>
+      <button class="tv-chip" data-f="unknown">⚪ {{ t('tvbox.f_unknown') }} <b id="cUnk">0</b></button>
+    </div>
+    <button class="tv-check-btn" id="tvCheckAll">⚡ {{ t('tvbox.check_all') }}</button>
+  </div>
+
+  <div class="loading-wall" id="tvboxLoading"><div class="spinner"></div><div>{{ t('common.loading') }}</div></div>
+  <div id="tvboxContent" style="display:none"></div>
+  <div class="tvbox-pager" id="tvboxPager"></div>
+</main>
+
+<footer class="footer">
+  <div class="tvbox-disclaimer">
+    <p class="tv-disc-title">⚖️ {{ t('tvbox.disclaimer_title') }}</p>
+    <p class="tv-disc-text">{{ t('tvbox.disclaimer') }}</p>
+  </div>
+  <p>{{ t('hero.title') }} · <a href="https://github.com/yyzq-cf" target="_blank">yyzq-cf</a> · v{{ APP_VERSION }}</p>
+  {% if icp_beian or gongan_beian %}
+  <p class="beian-links">
+    {% if icp_beian %}<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">ICP备案：{{ icp_beian }}</a>{% endif %}
+    {% if icp_beian and gongan_beian %}<span class="beian-sep">·</span>{% endif %}
+    {% if gongan_beian %}<a href="https://www.beian.gov.cn/" target="_blank" rel="noopener">🛡️ {{ gongan_beian }}</a>{% endif %}
+  </p>
+  {% endif %}
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 语言切换
+document.querySelectorAll('#langSwitch button').forEach(b => {
+  b.classList.toggle('active', b.dataset.lang === I18N.lang);
+  b.onclick = () => {
+    I18N.setLang(b.dataset.lang);
+    fetch('/api/language', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({lang: b.dataset.lang}) })
+      .then(() => location.reload());
+  };
+});
+
+let TV_ITEMS = [], tvFilter = 'all', tvQuery = '', tvPage = 1;
+const TV_PAGE_SIZE = 24;
+
+async function loadTvbox() {
+  try {
+    const res = await fetch('/api/tvbox');
+    TV_ITEMS = await res.json();
+    const cfg = await (await fetch('/api/config')).json();
+    if (cfg.auth_enabled) document.getElementById('adminBtn').style.display = 'flex';
+    const badge = document.getElementById('tvboxCount');
+    badge.textContent = TV_ITEMS.length;
+    badge.style.display = '';
+    renderTv();
+  } catch (e) {
+    document.getElementById('tvboxLoading').innerHTML = `<div class="empty-state"><div class="big-icon">⚠️</div><div>${I18N.t('common.error')}</div></div>`;
+  }
+}
+
+function tvStat(it) {
+  if (!it.status || !it.status.checked_at) return 'unknown';
+  return it.status.ok ? 'ok' : 'bad';
+}
+
+function tvFiltered() {
+  let list = TV_ITEMS;
+  if (tvQuery) list = list.filter(i => (i.name||'').toLowerCase().includes(tvQuery) || (i.url||'').toLowerCase().includes(tvQuery));
+  if (tvFilter === 'ok') list = list.filter(i => tvStat(i) === 'ok');
+  if (tvFilter === 'bad') list = list.filter(i => tvStat(i) === 'bad');
+  if (tvFilter === 'unknown') list = list.filter(i => tvStat(i) === 'unknown');
+  return list;
+}
+
+function renderTv() {
+  const content = document.getElementById('tvboxContent');
+  document.getElementById('tvboxLoading').style.display = 'none';
+  content.style.display = 'block';
+
+  const list = tvFiltered();
+  const pages = Math.max(1, Math.ceil(list.length / TV_PAGE_SIZE));
+  if (tvPage > pages) tvPage = pages;
+  const start = (tvPage - 1) * TV_PAGE_SIZE;
+  const slice = list.slice(start, start + TV_PAGE_SIZE);
+
+  if (!TV_ITEMS.length) {
+    content.innerHTML = `<div class="empty-state"><div class="big-icon">📺</div><div>${I18N.t('tvbox.empty')}</div></div>`;
+    document.getElementById('tvboxPager').innerHTML = '';
+    updateTvCounts();
+    return;
+  }
+
+  content.innerHTML = `<div class="tvbox-grid">` + slice.map((it, i) => {
+    const idx = TV_ITEMS.indexOf(it);
+    const st = it._checking ? 'checking' : tvStat(it);
+    const pill = it._checking
+      ? `<span class="tv-pill tv-checking"><span class="tv-blink">●</span> ${I18N.t('tvbox.checking')}…</span>`
+      : st === 'ok'
+        ? `<span class="tv-pill tv-ok">● ${I18N.t('tvbox.alive')}${it.status && it.status.ms ? ' · ' + it.status.ms + 'ms' : ''}</span>`
+        : st === 'bad'
+          ? `<span class="tv-pill tv-bad">● ${I18N.t('tvbox.dead')}</span>`
+          : `<span class="tv-pill tv-unknown">● ${I18N.t('tvbox.unchecked')}</span>`;
+    const testBtn = it._checking
+      ? `<button class="tv-test-btn" disabled title="${I18N.t('tvbox.checking')}">⏳</button>`
+      : `<button class="tv-test-btn" title="${I18N.t('tvbox.recheck')}" onclick="event.stopPropagation();tvCheckOne(${idx})">⚡</button>`;
+    const hue = (TV_ITEMS.indexOf(it) * 47) % 360;
+    return `
+    <div class="tv-card ${st}" data-idx="${TV_ITEMS.indexOf(it)}" style="--tile-color:hsl(${hue},55%,52%);animation-delay:${i * 0.03}s" onclick="tvCopy(${TV_ITEMS.indexOf(it)})">
+      <div class="tv-icon">📺</div>
+      <div class="tv-body">
+        <div class="tv-name">${escapeHtml(it.name)}</div>
+        <div class="tv-url">${escapeHtml(it.url)}</div>
+      </div>
+      ${pill}${testBtn}
+      <div class="tv-copy">📋 ${I18N.t('tvbox.copy')}</div>
+    </div>`;
+  }).join('') + `</div>`;
+
+  // 分页
+  let ph = '';
+  const win = tvPageWindow(tvPage, pages);
+  for (const p of win) {
+    if (p === '…') ph += `<span class="tv-pg-ellipsis">…</span>`;
+    else if (p === tvPage) ph += `<button class="tv-pg cur">${p}</button>`;
+    else ph += `<button class="tv-pg" onclick="tvGo(${p})">${p}</button>`;
+  }
+  document.getElementById('tvboxPager').innerHTML = pages > 1
+    ? `<div class="tvbox-pager-in">${ph}<span class="tv-pg-info">${list.length} ${I18N.t('tvbox.items')} · ${pages} ${I18N.t('tvbox.pages')}</span></div>`
+    : '';
+
+  updateTvCounts();
+}
+
+function tvPageWindow(cur, pages) {
+  if (pages <= 7) return Array.from({length: pages}, (_, i) => i + 1);
+  const set = new Set([1, 2, cur-1, cur, cur+1, pages-1, pages].filter(p => p >= 1 && p <= pages));
+  const arr = [...set].sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < arr.length; i++) { out.push(arr[i]); if (i < arr.length - 1 && arr[i+1] - arr[i] > 1) out.push('…'); }
+  return out;
+}
+
+function tvGo(p) { tvPage = p; renderTv(); window.scrollTo({top: 0, behavior: 'smooth'}); }
+
+function updateTvCounts() {
+  let ok = 0, bad = 0, unk = 0;
+  TV_ITEMS.forEach(i => { const s = tvStat(i); if (s === 'ok') ok++; else if (s === 'bad') bad++; else unk++; });
+  document.getElementById('cAll').textContent = TV_ITEMS.length;
+  document.getElementById('cOk').textContent = ok;
+  document.getElementById('cBad').textContent = bad;
+  document.getElementById('cUnk').textContent = unk;
+}
+
+function tvCopy(idx) {
+  const url = TV_ITEMS[idx].url;
+  const done = () => Toast.success(I18N.t('tvbox.copied') + ': ' + url.slice(0, 48) + (url.length > 48 ? '…' : ''));
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done).catch(() => tvCopyFallback(url, done));
+  } else tvCopyFallback(url, done);
+}
+function tvCopyFallback(url, done) {
+  const ta = document.createElement('textarea');
+  ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) {}
+  ta.remove();
+}
+
+async function tvCheckOne(idx) {
+  const it = TV_ITEMS[idx];
+  if (!it || it._checking) return;
+  it._checking = true; renderTv();
+  try {
+    const r = await fetch('/api/tvbox/check', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: it.url})
+    });
+    const d = await r.json();
+    if (d.ok !== undefined) {
+      it.status = {ok: d.ok ? 1 : 0, http_code: d.http_code || 0, ms: d.ms || 0, checked_at: new Date().toISOString().slice(0, 16).replace('T', ' ')};
+    }
+  } catch (e) {}
+  it._checking = false; renderTv();
+}
+
+async function tvCheckAll() {
+  const btn = document.getElementById('tvCheckAll');
+  btn.disabled = true;
+  let done = 0;
+  const queue = TV_ITEMS.map((_, i) => i);
+  const worker = async () => {
+    while (queue.length) {
+      const idx = queue.shift();
+      if (idx === undefined) break;
+      try {
+        const r = await fetch('/api/tvbox/check', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({url: TV_ITEMS[idx].url})
+        });
+        const d = await r.json();
+        if (d.ok !== undefined) {
+          TV_ITEMS[idx].status = {ok: d.ok ? 1 : 0, http_code: d.http_code || 0, ms: d.ms || 0, checked_at: new Date().toISOString().slice(0, 16).replace('T', ' ')};
+        }
+      } catch (e) {}
+      done++;
+      btn.textContent = `⚡ ${I18N.t('tvbox.checking')} ${done}/${TV_ITEMS.length}`;
+      if (done % 6 === 0) renderTv();
+    }
+  };
+  await Promise.all(Array.from({length: 6}, worker));
+  btn.disabled = false;
+  btn.textContent = `⚡ ${I18N.t('tvbox.check_all')}`;
+  renderTv();
+  const ok = TV_ITEMS.filter(i => i.status && i.status.ok).length;
+  Toast.success(`${I18N.t('tvbox.done')}: ${ok} ${I18N.t('tvbox.alive')} / ${TV_ITEMS.length - ok} ${I18N.t('tvbox.dead')}`);
+}
+
+// 筛选 / 搜索
+document.querySelectorAll('#tvboxFilters .tv-chip').forEach(ch => {
+  ch.onclick = () => {
+    document.querySelectorAll('#tvboxFilters .tv-chip').forEach(x => x.classList.remove('active'));
+    ch.classList.add('active');
+    tvFilter = ch.dataset.f; tvPage = 1; renderTv();
+  };
+});
+document.getElementById('tvboxSearch').addEventListener('input', e => {
+  tvQuery = e.target.value.trim().toLowerCase(); tvPage = 1; renderTv();
+});
+document.getElementById('tvCheckAll').addEventListener('click', tvCheckAll);
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+loadTvbox();
+</script>
+{% endblock %}

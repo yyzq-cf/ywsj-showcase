@@ -1,0 +1,19 @@
+{% macro nav_links() %}
+{%- set order = (nav_order or 'home,vps,tvbox,social,about,contact').split(',') -%}
+{%- set all = [
+    ('home', '/', '🏠', t('nav.home')),
+    ('vps', '/vps', '🖥️', t('vps.title')),
+    ('tvbox', '/tvbox', '📺', t('tvbox.title')),
+    ('social', '/social', '📱', t('social.title')),
+    ('about', '/about', '👤', about_title or t('about.title')),
+    ('contact', '/contact', '📬', t('contact.title')),
+] -%}
+{%- for key in order -%}
+{%- for item in all if item[0] == key -%}
+<a href="{{ item[1] }}" class="nav-link-item {{ 'active' if request.path == item[1] else '' }}">{{ item[2] }} {{ item[3] }}</a>
+{%- endfor -%}
+{%- endfor -%}
+{%- for item in all if item[0] not in order -%}
+<a href="{{ item[1] }}" class="nav-link-item {{ 'active' if request.path == item[1] else '' }}">{{ item[2] }} {{ item[3] }}</a>
+{%- endfor -%}
+{% endmacro %}

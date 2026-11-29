@@ -35,6 +35,7 @@
     <button class="chip" data-tab="categories" onclick="switchTab('categories')">🗂️ 分类</button>
     <button class="chip" data-tab="vps" onclick="switchTab('vps')">🖥️ VPS推荐</button>
     <button class="chip" data-tab="social" onclick="switchTab('social')">📱 社交媒体</button>
+    <button class="chip" data-tab="tvbox" onclick="switchTab('tvbox')">📺 TVBox接口</button>
     <button class="chip" data-tab="about" onclick="switchTab('about')">👤 关于我</button>
     <button class="chip" data-tab="contact" onclick="switchTab('contact')">📬 联系</button>
     <button class="chip" data-tab="account" onclick="switchTab('account')">👤 账号</button>
@@ -119,6 +120,44 @@
       <button class="btn btn-primary" style="width:100%" onclick="saveSocialPageInfo()">保存页面信息</button>
     </div>
     <div id="socialLinksList" style="display:grid;gap:14px"></div>
+  </div>
+
+  <!-- TVBox 管理tab -->
+  <div class="tab-pane" id="tab-tvbox" style="display:none">
+    <div class="admin-toolbar">
+      <h2>📺 TVBox 接口管理</h2>
+      <button class="btn btn-primary" onclick="openTvModal()">➕ 新增接口</button>
+    </div>
+    <!-- TVBox 页面信息设置 -->
+    <div class="auth-card" style="width:100%;max-width:720px;margin:0 0 20px;background:var(--card)">
+      <div class="auth-logo">📺</div>
+      <h2 style="text-align:center">TVBox 页面信息</h2>
+      <p class="auth-sub">自定义 TVBox 接口页的标题、副标题与公告，留空则使用默认文案</p>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面标题</label>
+        <input type="text" id="tvSetTitle" placeholder="留空用默认：TVBox 接口">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>页面副标题</label>
+        <input type="text" id="tvSetSubtitle" placeholder="留空用默认：TVBox / 影视仓配置接口聚合...">
+      </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>📢 页面公告</label>
+        <textarea id="tvSetNotice" rows="3" style="resize:vertical" placeholder="留空则不显示公告"></textarea>
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="saveTvboxPageInfo()">保存页面信息</button>
+    </div>
+    <!-- 批量导入/导出 -->
+    <div class="auth-card" style="width:100%;max-width:720px;margin:0 0 20px;background:var(--card)">
+      <h2 style="text-align:center;font-size:16px">📥 批量导入 / 导出</h2>
+      <p class="auth-sub">粘贴 JSON 数组（重复 URL 自动跳过），或导出当前全部接口备份</p>
+      <textarea id="tvImportText" rows="5" style="resize:vertical;width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12px" placeholder='[{"name":"接口名","url":"https://example.com/tv.json"}]'></textarea>
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <button class="btn btn-primary" style="flex:1" onclick="importTvbox()">📥 导入</button>
+        <button class="btn btn-ghost" style="flex:1" onclick="exportTvbox()">📤 导出全部</button>
+      </div>
+    </div>
+    <div id="tvboxList" style="display:grid;gap:14px"></div>
   </div>
 
   <!-- 关于我管理 tab -->
@@ -305,6 +344,13 @@
           <input type="text" id="setGonganBeian" placeholder="如：京公网安备11000002000001号" style="width:100%">
         </div>
         <div style="font-size:12px;color:var(--muted)">填写后显示在首页/VPS/社交媒体页页脚。ICP 备案号自动链接到工信部官网，公安备案号链接到全国互联网安全管理服务平台。留空则不显示。</div>
+      </div>
+      <!-- 导航标签排序 -->
+      <div style="border-bottom:1px solid var(--border);margin-bottom:16px;padding-bottom:16px">
+        <div style="font-size:15px;font-weight:800;margin-bottom:10px">🧭 导航标签顺序</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px">调整顶部导航标签的先后顺序（首页固定在第一位），↑↓随时调</div>
+        <div id="navOrderList" style="display:flex;flex-direction:column;gap:6px"></div>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="saveNavOrder()">保存导航顺序</button>
       </div>
       <button class="btn btn-primary" style="width:100%" onclick="saveSettings()">{{ t('admin.save') }}</button>
     </div>
@@ -608,6 +654,50 @@
 </div>
 
 <!-- 关于内容条目弹窗 -->
+
+<!-- TVBox 接口编辑弹窗 -->
+<div class="modal-overlay" id="tvModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="font-size:20px;font-weight:800" id="tvModalTitle">➕ 新增接口</div>
+      <button class="modal-close" onclick="closeTvModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field-row">
+          <div class="field">
+            <label>接口名称 *</label>
+            <input type="text" id="tvName" placeholder="如：饭太硬 / 荐片 / 少儿频道">
+          </div>
+          <div class="field">
+            <label>分类备注</label>
+            <input type="text" id="tvCategory" placeholder="选填，如：多仓 / 单仓 / 直播" maxlength="50">
+          </div>
+        </div>
+        <div class="field">
+          <label>🔗 接口地址 *</label>
+          <input type="url" id="tvUrl" placeholder="https://example.com/tv.json">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>排序权重</label>
+            <input type="number" id="tvSort" value="0">
+          </div>
+          <div class="field">
+            <label>启用状态</label>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:500">
+              <input type="checkbox" id="tvEnabled" checked> 前台显示
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeTvModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveTv()">💾 保存</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="aboutItemModal">
   <div class="modal">
     <div class="modal-head">
@@ -689,7 +779,7 @@
         <div class="field-row">
           <div class="field">
             <label>展示值</label>
-            <input type="text" id="ciValue" placeholder="如：lylXXXXXXXX / XXXXXXXX@qq.com">
+            <input type="text" id="ciValue" placeholder="如：你的微信 / you@example.com">
           </div>
           <div class="field">
             <label>主题色</label>
@@ -846,13 +936,14 @@ document.querySelectorAll('#langSwitch button').forEach(b => {
 
 function switchTab(t) {
   document.querySelectorAll('.chip[data-tab]').forEach(c => c.classList.toggle('active', c.dataset.tab === t));
-  ['projects','categories','vps','social','about','contact','account','settings'].forEach(x => {
+  ['projects','categories','vps','social','tvbox','about','contact','account','settings'].forEach(x => {
     document.getElementById('tab-' + x).style.display = (x === t) ? 'block' : 'none';
   });
   if (t === 'projects') renderProjects();
   if (t === 'categories') renderCats();
   if (t === 'vps') loadVpsAdmin();
   if (t === 'social') loadSocialAdmin();
+  if (t === 'tvbox') loadTvboxAdmin();
   if (t === 'about') loadAboutAdmin();
   if (t === 'contact') loadContactAdmin();
   if (t === 'account') loadAccount();
@@ -916,6 +1007,58 @@ async function loadSettings() {
   document.getElementById('setIcpBeian').value = d.icp_beian || '';
   document.getElementById('setGonganBeian').value = d.gongan_beian || '';
   renderAvatarPreview(d.avatar_url || '');
+  loadNavOrder(d.nav_order || '');
+}
+
+// ── 导航标签排序 ──
+const NAV_TABS = [
+  {key: 'home',     label: '🏠 首页'},
+  {key: 'vps',      label: '🖥️ VPS推荐'},
+  {key: 'tvbox',    label: '📺 TVBox接口'},
+  {key: 'social',   label: '📱 社交媒体'},
+  {key: 'about',    label: '👤 关于我'},
+  {key: 'contact',  label: '📬 联系'},
+];
+let navOrderArr = [];
+
+function loadNavOrder(saved) {
+  const keys = saved ? saved.split(',') : NAV_TABS.map(t => t.key);
+  navOrderArr = keys.filter(k => NAV_TABS.some(t => t.key === k));
+  NAV_TABS.forEach(t => { if (!navOrderArr.includes(t.key)) navOrderArr.push(t.key); });
+  renderNavOrder();
+}
+
+function renderNavOrder() {
+  const wrap = document.getElementById('navOrderList');
+  wrap.innerHTML = navOrderArr.map((k, i) => {
+    const tab = NAV_TABS.find(t => t.key === k);
+    return `
+    <div style="display:flex;align-items:center;gap:10px;padding:7px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
+      <span class="sort-badge">${i + 1}</span>
+      <span style="flex:1;font-size:14px;font-weight:600">${tab.label}</span>
+      <div style="display:flex;gap:4px">
+        <button class="btn btn-ghost btn-xs" onclick="moveNavTab(${i}, -1)" ${(i === 0 || navOrderArr[i-1] === 'home') ? 'disabled' : ''} title="上移">↑</button>
+        <button class="btn btn-ghost btn-xs" onclick="moveNavTab(${i}, 1)" ${i === navOrderArr.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function moveNavTab(i, dir) {
+  const j = i + dir;
+  if (j <= 0 || j >= navOrderArr.length) return;
+  if (navOrderArr[j] === 'home') return;  // 首页固定第一
+  [navOrderArr[i], navOrderArr[j]] = [navOrderArr[j], navOrderArr[i]];
+  renderNavOrder();
+}
+
+async function saveNavOrder() {
+  const res = await fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({nav_order: navOrderArr.join(',')})
+  });
+  if (res.ok) Toast.success('导航顺序已保存，刷新前台生效');
+  else Toast.error(I18N.t('common.error'));
 }
 async function saveSettings() {
   const data = {
@@ -1154,17 +1297,24 @@ function renderVpsAdmin() {
     wrap.innerHTML = '<div class="empty-state"><div class="big-icon">🖥️</div><div>暂无厂商，点击「新增厂商」开始</div></div>';
     return;
   }
-  wrap.innerHTML = vpsProviders.map(p => `
+  wrap.innerHTML = vpsProviders.map((p, idx) => `
     <div class="vps-admin-card" style="--tile-color:${p.color || '#6366f1'}">
       <div class="vps-admin-head">
         <div class="vps-admin-icon">${p.icon || '🖥️'}</div>
         <div class="vps-admin-info">
           <div class="vps-admin-title">
-            ${escapeHtml(p.name)} ${p.tag ? `<span class="vps-tag">${escapeHtml(p.tag)}</span>` : ''}
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              <span class="sort-badge">${idx + 1}</span>
+              ${escapeHtml(p.name)}
+            </span> ${p.tag ? `<span class="vps-tag">${escapeHtml(p.tag)}</span>` : ''}
           </div>
           <div class="vps-admin-desc">${escapeHtml(p.description || '')}</div>
         </div>
         <div class="vps-admin-ops">
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveProvider(${p.id}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveProvider(${p.id}, 1)" ${idx === vpsProviders.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          </div>
           <button class="btn btn-ghost btn-sm" onclick="openProviderModal(${p.id})">✏️ 编辑</button>
           <button class="btn btn-danger btn-sm" onclick="delProvider(${p.id})">🗑️</button>
           <button class="btn btn-primary btn-sm" onclick="openPlanModal(null, ${p.id})">➕ 套餐</button>
@@ -1202,6 +1352,16 @@ function renderPlansTable(p) {
     </table>
   </div>`;
 }
+async function moveProvider(id, dir) {
+  const idx = vpsProviders.findIndex(x => x.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= vpsProviders.length) return;
+  const a = vpsProviders[idx], b = vpsProviders[target];
+  await fetch(`/api/vps/providers/${a.id}`, {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({...a, plans: undefined, sort_order: b.sort_order || 0})});
+  await fetch(`/api/vps/providers/${b.id}`, {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({...b, plans: undefined, sort_order: a.sort_order || 0})});
+  saveVpsAdmin();
+}
+
 async function saveVpsAdmin() {
   const res = await fetch('/api/vps');
   vpsProviders = await res.json();
@@ -1309,6 +1469,199 @@ async function delPlan(id) {
 // ── 社交媒体管理 ──
 let socialLinks = [];
 let editingSocial = null;
+
+// ── TVBox 接口管理 ──
+let tvboxItems = [];
+let editingTv = null;
+
+async function loadTvboxAdmin() {
+  const res = await fetch('/api/tvbox/admin');
+  tvboxItems = await res.json();
+  // 合并上次检测状态 (按 url)
+  try {
+    const pub = await (await fetch('/api/tvbox')).json();
+    const st = {};
+    pub.forEach(p => { if (p.status) st[p.url] = p.status; });
+    tvboxItems.forEach(it => { it._status = st[it.url] || null; });
+  } catch (e) {}
+  renderTvboxAdmin();
+  loadTvboxPageInfo();
+}
+
+async function loadTvboxPageInfo() {
+  try {
+    const res = await fetch('/api/settings');
+    const d = await res.json();
+    document.getElementById('tvSetTitle').value = d.tvbox_title || '';
+    document.getElementById('tvSetSubtitle').value = d.tvbox_subtitle || '';
+    document.getElementById('tvSetNotice').value = d.tvbox_notice || '';
+  } catch (e) { /* 静默 */ }
+}
+async function saveTvboxPageInfo() {
+  const data = {
+    tvbox_title: document.getElementById('tvSetTitle').value,
+    tvbox_subtitle: document.getElementById('tvSetSubtitle').value,
+    tvbox_notice: document.getElementById('tvSetNotice').value,
+  };
+  const res = await fetch('/api/settings', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  if (res.ok) Toast.success(I18N.t('common.saved'));
+  else Toast.error(I18N.t('common.error'));
+}
+
+function renderTvboxAdmin() {
+  const wrap = document.getElementById('tvboxList');
+  if (!tvboxItems.length) {
+    wrap.innerHTML = '<div class="empty-state"><div class="big-icon">📺</div><div>暂无接口，点击「新增接口」或批量导入开始</div></div>';
+    return;
+  }
+  wrap.innerHTML = tvboxItems.map((tv, idx) => `
+    <div class="vps-admin-card" style="--tile-color:${tv.enabled ? '#6366f1' : '#9ca3af'};${tv.enabled ? '' : 'opacity:0.6'}">
+      <div class="vps-admin-head">
+        <div class="vps-admin-icon">${tv.enabled ? '📺' : '🚫'}</div>
+        <div class="vps-admin-info">
+          <div class="vps-admin-title">
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              <span class="sort-badge">${idx + 1}</span>
+              ${escapeHtml(tv.name)}${tv.enabled ? '' : ' <span style="font-size:12px;color:var(--muted)">(已禁用)</span>'}
+            </span>
+          </div>
+          <div class="vps-admin-desc">${escapeHtml(tv.category || '')}</div>
+          ${tv.url ? `<a class="soc-url" href="${escapeAttr(tv.url)}" target="_blank" rel="noopener">🔗 ${escapeHtml(tv.url)}</a>` : ''}
+          <span class="tv-admin-status" id="tvStatus-${tv.id}">${tvStatusHtml(tv)}</span>
+        </div>
+        <div class="vps-admin-ops">
+          <button class="btn btn-ghost btn-sm" onclick="testTv(${tv.id})" id="tvTestBtn-${tv.id}" title="测试该接口延迟">⚡</button>
+          <div class="sort-btns" style="display:flex;flex-direction:column;gap:4px">
+            <button class="btn btn-ghost btn-xs" onclick="moveTv(${tv.id}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+            <button class="btn btn-ghost btn-xs" onclick="moveTv(${tv.id}, 1)" ${idx === tvboxItems.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="toggleTvEnabled(${tv.id}, ${tv.enabled})" title="${tv.enabled ? '禁用' : '启用'}">${tv.enabled ? '👁️' : '🚫'}</button>
+          <button class="btn btn-ghost btn-sm" onclick="openTvModal(${tv.id})">✏️ 编辑</button>
+          <button class="btn btn-danger btn-sm" onclick="delTv(${tv.id})">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+function tvStatusHtml(tv) {
+  if (tv._testing) return '<span class="tvs-checking">⏳ 检测中…</span>';
+  if (!tv._status || !tv._status.checked_at) return '';
+  return tv._status.ok
+    ? `<span class="tvs-ok">● 存活 · ${tv._status.ms || 0}ms</span>`
+    : `<span class="tvs-bad">● 失效${tv._status.http_code ? ' · HTTP ' + tv._status.http_code : ''}</span>`;
+}
+
+async function testTv(id) {
+  const it = tvboxItems.find(x => x.id === id);
+  if (!it || it._testing) return;
+  it._testing = true;
+  const el = document.getElementById('tvStatus-' + id);
+  if (el) el.innerHTML = tvStatusHtml(it);
+  const btn = document.getElementById('tvTestBtn-' + id);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  try {
+    const r = await fetch('/api/tvbox/check', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({url: it.url})
+    });
+    const d = await r.json();
+    if (d.ok !== undefined) {
+      it._status = {ok: d.ok ? 1 : 0, http_code: d.http_code || 0, ms: d.ms || 0, checked_at: new Date().toISOString().slice(0, 16)};
+    }
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+  it._testing = false;
+  if (el) el.innerHTML = tvStatusHtml(it);
+  if (btn) { btn.disabled = false; btn.textContent = '⚡'; }
+  if (it._status && it._status.checked_at) {
+    if (it._status.ok) Toast.success(`${it.name}: 存活 · ${it._status.ms}ms`);
+    else Toast.error(`${it.name}: 失效`);
+  }
+}
+
+async function moveTv(id, dir) {
+  const idx = tvboxItems.findIndex(x => x.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= tvboxItems.length) return;
+  const a = tvboxItems[idx], b = tvboxItems[target];
+  await fetch(`/api/tvbox/sources/${a.id}`, {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({...a, sort_order: b.sort_order || 0})});
+  await fetch(`/api/tvbox/sources/${b.id}`, {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({...b, sort_order: a.sort_order || 0})});
+  loadTvboxAdmin();
+}
+
+async function toggleTvEnabled(id, cur) {
+  const it = tvboxItems.find(x => x.id === id);
+  if (!it) return;
+  await fetch(`/api/tvbox/sources/${id}`, {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({...it, enabled: cur ? 0 : 1})});
+  loadTvboxAdmin();
+}
+
+async function openTvModal(id) {
+  editingTv = id || null;
+  document.getElementById('tvModalTitle').textContent = id ? '✏️ 编辑接口' : '➕ 新增接口';
+  const tv = id ? tvboxItems.find(x => x.id === id) : null;
+  // 编辑回填: 必须覆盖保存函数读取的每个字段
+  document.getElementById('tvName').value = tv ? tv.name || '' : '';
+  document.getElementById('tvCategory').value = tv ? tv.category || '' : '';
+  document.getElementById('tvUrl').value = tv ? tv.url || '' : '';
+  document.getElementById('tvSort').value = tv ? tv.sort_order || 0 : 0;
+  document.getElementById('tvEnabled').checked = tv ? !!tv.enabled : true;
+  document.getElementById('tvModal').classList.add('open');
+}
+function closeTvModal() { document.getElementById('tvModal').classList.remove('open'); }
+
+async function saveTv() {
+  const data = {
+    name: document.getElementById('tvName').value.trim(),
+    category: document.getElementById('tvCategory').value.trim(),
+    url: document.getElementById('tvUrl').value.trim(),
+    sort_order: document.getElementById('tvSort').value || 0,
+    enabled: document.getElementById('tvEnabled').checked ? 1 : 0,
+  };
+  if (!data.name) { Toast.error('请输入接口名称'); return; }
+  if (!data.url || !/^https?:\/\//i.test(data.url)) { Toast.error('请输入合法的接口地址 (http/https)'); return; }
+  const url = editingTv ? `/api/tvbox/sources/${editingTv}` : '/api/tvbox/sources';
+  const method = editingTv ? 'PUT' : 'POST';
+  try {
+    const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error();
+    closeTvModal();
+    loadTvboxAdmin();
+    Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+
+async function delTv(id) {
+  if (!confirm('确定删除这个接口？前台将不再显示。')) return;
+  const res = await fetch(`/api/tvbox/sources/${id}`, { method: 'DELETE' });
+  if (res.ok) { loadTvboxAdmin(); Toast.success(I18N.t('common.deleted')); }
+}
+
+async function importTvbox() {
+  let items;
+  try { items = JSON.parse(document.getElementById('tvImportText').value); } catch (e) { Toast.error('JSON 格式错误'); return; }
+  if (!Array.isArray(items)) { Toast.error('需要 JSON 数组格式'); return; }
+  const res = await fetch('/api/tvbox/import', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({items})
+  });
+  const d = await res.json();
+  if (res.ok) {
+    Toast.success(`导入完成: 新增 ${d.added} 条, 跳过重复 ${d.skipped} 条`);
+    document.getElementById('tvImportText').value = '';
+    loadTvboxAdmin();
+  } else Toast.error(I18N.t('common.error'));
+}
+
+function exportTvbox() {
+  const data = JSON.stringify(tvboxItems.map(x => ({name: x.name, url: x.url, category: x.category, enabled: x.enabled, sort_order: x.sort_order})), null, 2);
+  const blob = new Blob([data], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'tvbox_sources.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  Toast.success('已导出 ' + tvboxItems.length + ' 条');
+}
 
 async function loadSocialAdmin() {
   const res = await fetch('/api/social');

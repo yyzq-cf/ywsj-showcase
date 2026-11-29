@@ -6,6 +6,10 @@
 import os
 import io
 import base64
+import json
+import ssl
+import urllib.request
+import urllib.error
 import sqlite3
 import time
 import uuid
@@ -271,6 +275,22 @@ def init_db():
         sort_order INTEGER DEFAULT 0,
         created_at TEXT DEFAULT (datetime('now','localtime'))
     );
+    CREATE TABLE IF NOT EXISTS tvbox_sources (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT DEFAULT '',
+        category TEXT DEFAULT '',
+        enabled INTEGER DEFAULT 1,
+        sort_order INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS tvbox_status (
+        url TEXT PRIMARY KEY,
+        ok INTEGER DEFAULT 0,
+        http_code INTEGER DEFAULT 0,
+        ms INTEGER DEFAULT 0,
+        checked_at TEXT DEFAULT ''
+    );
     ''')
     db.commit()
     # 确保上传目录存在
@@ -365,6 +385,10 @@ def inject_globals():
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),
+        'tvbox_title': get_setting('tvbox_title', default=''),
+        'tvbox_subtitle': get_setting('tvbox_subtitle', default=''),
+        'tvbox_notice': get_setting('tvbox_notice', default=''),
+        'nav_order': get_setting('nav_order', default=''),
     }
 
 
@@ -391,6 +415,11 @@ def contact_page():
 @app.route('/about')
 def about_page():
     return render_template('about.html')
+
+
+@app.route('/tvbox')
+def tvbox_page():
+    return render_template('tvbox.html')
 
 
 @app.route('/admin')
@@ -563,6 +592,207 @@ def api_vps():
         d['plans'] = plan_map.get(p['id'], [])
         result.append(d)
     return jsonify(result)
+
+
+# ── TVBox 接口页 API ──────────────────────────────────────────────────
+_TVBOX_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+_TVBOX_SSL_CTX = ssl.create_default_context()
+_TVBOX_SSL_CTX.check_hostname = False
+_TVBOX_SSL_CTX.verify_mode = ssl.CERT_NONE
+
+
+def _tvbox_safe_url(url):
+    """SSRF 防护: 仅 http/https + 禁内网"""
+    import urllib.parse
+    try:
+        p = urllib.parse.urlsplit(url.strip())
+    except Exception:
+        return False
+    if p.scheme not in ('http', 'https'):
+        return False
+    host = (p.hostname or '').lower()
+    if not host:
+        return False
+    if host in ('localhost',) or host.endswith('.local') or host.endswith('.internal'):
+        return False
+    if host.startswith('127.') or host.startswith('0.') or host.startswith('10.'):
+        return False
+    if host.startswith('192.168.') or host.startswith('169.254.'):
+        return False
+    parts = host.split('.')
+    if len(parts) == 4 and parts[0] == '172':
+        try:
+            if 16 <= int(parts[1]) <= 31:
+                return False
+        except ValueError:
+            pass
+    return True
+
+
+@app.route('/api/tvbox')
+def api_tvbox():
+    """TVBox 接口列表 (公开, 只含启用项)"""
+    db = get_db()
+    rows = db.execute(
+        'SELECT id, name, url, category, sort_order FROM tvbox_sources '
+        'WHERE enabled=1 ORDER BY sort_order ASC, id ASC').fetchall()
+    st = {r['url']: dict(r) for r in db.execute('SELECT * FROM tvbox_status').fetchall()}
+    out = []
+    for r in rows:
+        d = dict(r)
+        s = st.get(r['url'])
+        d['status'] = {'ok': s['ok'], 'http_code': s['http_code'], 'ms': s['ms'], 'checked_at': s['checked_at']} if s else None
+        out.append(d)
+    return jsonify(out)
+
+
+@app.route('/api/tvbox/check', methods=['POST'])
+def api_tvbox_check():
+    """检测单个接口连通性 (公开, 带 IP 限频 200次/分 + SSRF 防护), 结果写入 tvbox_status"""
+    data = request.get_json(silent=True) or request.form
+    url = (data.get('url') or '').strip()
+    if not url:
+        return jsonify({'error': 'missing_url'}), 400
+    if not _tvbox_safe_url(url):
+        return jsonify({'ok': False, 'msg': 'blocked', 'http_code': 0, 'ms': 0})
+    # IP 限频
+    ip = request.headers.get('X-Forwarded-For', request.remote_addr or 'x').split(',')[0].strip()
+    now = time.time()
+    info = _tvbox_check_rl.get(ip)
+    if not info or now - info['t'] > 60:
+        _tvbox_check_rl[ip] = {'t': now, 'n': 1}
+    else:
+        info['n'] += 1
+        if info['n'] > 200:
+            return jsonify({'error': 'rate_limited'}), 429
+    # 检测
+    ok, code, ms = False, 0, 0
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': _TVBOX_UA})
+        t0 = time.time()
+        with urllib.request.urlopen(req, timeout=8, context=_TVBOX_SSL_CTX) as resp:
+            code = resp.status
+        ms = int((time.time() - t0) * 1000)
+        ok = 200 <= code < 400
+    except urllib.error.HTTPError as e:
+        code, ms = e.code, int((time.time() - t0) * 1000) if 't0' in dir() else 0
+        ok = False
+    except Exception:
+        ok = False
+    try:
+        db = get_db()
+        db.execute(
+            'INSERT INTO tvbox_status (url, ok, http_code, ms, checked_at) VALUES (?,?,?,?,?) '
+            'ON CONFLICT(url) DO UPDATE SET ok=excluded.ok, http_code=excluded.http_code, '
+            'ms=excluded.ms, checked_at=excluded.checked_at',
+            (url, 1 if ok else 0, code, ms,
+             datetime.now().strftime('%Y-%m-%d %H:%M')))
+        db.commit()
+    except Exception:
+        pass
+    return jsonify({'ok': ok, 'http_code': code, 'ms': ms})
+
+
+_tvbox_check_rl = {}
+
+
+# ── TVBox 管理 API (后台) ─────────────────────────────────────────────
+@app.route('/api/tvbox/admin')
+@require_auth
+def api_tvbox_admin():
+    db = get_db()
+    rows = db.execute('SELECT * FROM tvbox_sources ORDER BY sort_order ASC, id ASC').fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@app.route('/api/tvbox/sources', methods=['POST'])
+@require_auth
+def api_tvbox_create():
+    data = request.get_json(silent=True) or request.form
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'error': 'missing_name'}), 400
+    db = get_db()
+    cur = db.execute(
+        'INSERT INTO tvbox_sources (name, url, category, enabled, sort_order) VALUES (?,?,?,?,?)',
+        (name, (data.get('url') or '').strip(), (data.get('category') or '').strip(),
+         1 if str(data.get('enabled', '1')) in ('1', 'true', 'on') else 0,
+         int(data.get('sort_order') or 0)))
+    db.commit()
+    row = db.execute('SELECT * FROM tvbox_sources WHERE id=?', (cur.lastrowid,)).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.route('/api/tvbox/sources/<int:sid>', methods=['PUT'])
+@require_auth
+def api_tvbox_update(sid):
+    data = request.get_json(silent=True) or request.form
+    db = get_db()
+    row = db.execute('SELECT * FROM tvbox_sources WHERE id=?', (sid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute(
+        'UPDATE tvbox_sources SET name=?, url=?, category=?, enabled=?, sort_order=? WHERE id=?',
+        ((data.get('name') or row['name']).strip(),
+         (data.get('url') if data.get('url') is not None else row['url']).strip(),
+         (data.get('category') if data.get('category') is not None else row['category']).strip(),
+         (1 if str(data.get('enabled', row['enabled'])) in ('1', 'true', 'on') else 0)
+         if 'enabled' in data else row['enabled'],
+         int(data.get('sort_order') or row['sort_order'] or 0),
+         sid))
+    db.commit()
+    row = db.execute('SELECT * FROM tvbox_sources WHERE id=?', (sid,)).fetchone()
+    return jsonify(dict(row))
+
+
+@app.route('/api/tvbox/sources/<int:sid>', methods=['DELETE'])
+@require_auth
+def api_tvbox_delete(sid):
+    db = get_db()
+    row = db.execute('SELECT * FROM tvbox_sources WHERE id=?', (sid,)).fetchone()
+    if not row:
+        return jsonify({'error': 'not_found'}), 404
+    db.execute('DELETE FROM tvbox_sources WHERE id=?', (sid,))
+    try:
+        db.execute('DELETE FROM tvbox_status WHERE url=?', (row['url'],))
+    except Exception:
+        pass
+    db.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/tvbox/import', methods=['POST'])
+@require_auth
+def api_tvbox_import():
+    """批量导入接口列表 JSON: [{name, url}, ...]"""
+    data = request.get_json(silent=True) or request.form
+    items = data.get('items')
+    if not isinstance(items, list):
+        try:
+            items = json.loads(data.get('items') or '[]')
+        except Exception:
+            return jsonify({'error': 'bad_items'}), 400
+    db = get_db()
+    existing = {r['url'] for r in db.execute('SELECT url FROM tvbox_sources').fetchall()}
+    added, skipped = 0, 0
+    max_id = db.execute('SELECT COALESCE(MAX(sort_order),0) AS m FROM tvbox_sources').fetchone()['m']
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        name = (it.get('name') or '').strip() or (it.get('url') or '').strip()[:40]
+        url = (it.get('url') or '').strip()
+        if not name or not url:
+            continue
+        if url in existing:
+            skipped += 1
+            continue
+        max_id += 1
+        db.execute('INSERT INTO tvbox_sources (name, url, category, sort_order) VALUES (?,?,?,?)',
+                   (name, url, '', max_id))
+        existing.add(url)
+        added += 1
+    db.commit()
+    return jsonify({'ok': True, 'added': added, 'skipped': skipped})
 
 
 # ── VPS 管理 API ────────────────────────────────────────────────────
@@ -1180,6 +1410,10 @@ def api_get_settings():
         'social_notice': get_setting('social_notice', default=''),
         'about_title': get_setting('about_title', default=''),
         'about_subtitle': get_setting('about_subtitle', default=''),
+        'tvbox_title': get_setting('tvbox_title', default=''),
+        'tvbox_subtitle': get_setting('tvbox_subtitle', default=''),
+        'tvbox_notice': get_setting('tvbox_notice', default=''),
+        'nav_order': get_setting('nav_order', default=''),
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),
@@ -1192,7 +1426,8 @@ def api_save_settings():
     data = request.get_json(silent=True) or request.form
     for key in ('hero_title', 'hero_subtitle', 'navbar_icon', 'navbar_title', 'custom_head',
                 'vps_title', 'vps_subtitle', 'vps_notice', 'social_title', 'social_subtitle',
-                'social_notice', 'about_title', 'about_subtitle', 'icp_beian', 'gongan_beian', 'avatar_url'):
+                'social_notice', 'about_title', 'about_subtitle', 'tvbox_title', 'tvbox_subtitle',
+                'tvbox_notice', 'nav_order', 'icp_beian', 'gongan_beian', 'avatar_url'):
         if key in data:
             set_setting(key, (data.get(key) or '').strip())
     return jsonify({
@@ -1210,6 +1445,10 @@ def api_save_settings():
         'social_notice': get_setting('social_notice', default=''),
         'about_title': get_setting('about_title', default=''),
         'about_subtitle': get_setting('about_subtitle', default=''),
+        'tvbox_title': get_setting('tvbox_title', default=''),
+        'tvbox_subtitle': get_setting('tvbox_subtitle', default=''),
+        'tvbox_notice': get_setting('tvbox_notice', default=''),
+        'nav_order': get_setting('nav_order', default=''),
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),
