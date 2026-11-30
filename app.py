@@ -389,6 +389,8 @@ def inject_globals():
         'tvbox_subtitle': get_setting('tvbox_subtitle', default=''),
         'tvbox_notice': get_setting('tvbox_notice', default=''),
         'nav_order': get_setting('nav_order', default=''),
+        'logged_in': session.get('logged_in', False),
+        'auth_enabled': is_auth_enabled(),
     }
 
 
