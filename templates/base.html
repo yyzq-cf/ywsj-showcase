@@ -36,12 +36,6 @@
   {{ custom_head | safe }}
 </head>
 <body>
-  {% if announcement_enabled and announcement %}
-  <div class="announcement-bar">
-    <span class="announcement-icon">📢</span>
-    <div class="announcement-track"><span class="announcement-text">{{ announcement }}</span></div>
-  </div>
-  {% endif %}
   {% block body %}{% endblock %}
 
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
