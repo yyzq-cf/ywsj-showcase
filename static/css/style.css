@@ -740,6 +740,9 @@ code.contact-value a:hover { text-decoration: underline; }
   .admin-wrap { padding: 0 16px; }
   .field-row { grid-template-columns: 1fr; }
   .toolbar-inner { flex-direction: column; align-items: stretch; }
+  /* 手机端: 后台表格横向滚动，避免 6 列溢出 */
+  .tab-pane { overflow-x: auto; }
+  .admin-table { min-width: 560px; }
 }
 /* ── TVBox 接口页 ── */
 .tvbox-page { max-width: 1200px; margin: 0 auto 60px; padding: 8px 32px 0; }
