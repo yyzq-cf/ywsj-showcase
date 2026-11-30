@@ -309,7 +309,11 @@
               <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('setAvatarFile').click()">📤 上传头像</button>
               <button type="button" class="btn btn-danger btn-sm" onclick="clearAvatar()" id="setAvatarClearBtn" style="display:none">🗑️ 清除</button>
             </div>
-            <div style="font-size:12px;color:var(--muted);margin-top:6px">显示在首页大标题上方，自动裁剪为圆形。建议上传正方形图片，自动压缩到 400px。</div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <input type="url" id="setAvatarUrl" placeholder="在线图片 URL（https://...）" style="flex:1;min-width:180px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px">
+              <button type="button" class="btn btn-sm" onclick="saveAvatarUrl()">🔗 使用在线图片</button>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px">可上传本地图片（自动裁剪压缩到 400px），或直接填在线图片 URL。显示在首页大标题上方。</div>
           </div>
         </div>
       </div>
@@ -1094,7 +1098,21 @@ async function clearAvatar() {
     });
     if (!res.ok) throw new Error();
     renderAvatarPreview('');
+    document.getElementById('setAvatarUrl').value = '';
     Toast.success(I18N.t('common.saved'));
+  } catch (e) { Toast.error(I18N.t('common.error')); }
+}
+async function saveAvatarUrl() {
+  const url = document.getElementById('setAvatarUrl').value.trim();
+  if (!url) { Toast.error('请输入图片 URL'); return; }
+  if (!/^https?:\/\//i.test(url)) { Toast.error('请输入 http(s) 开头的图片地址'); return; }
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ avatar_url: url })
+    });
+    if (!res.ok) throw new Error();
+    renderAvatarPreview(url);
+    Toast.success('头像已更新');
   } catch (e) { Toast.error(I18N.t('common.error')); }
 }
 async function loadSettings() {
@@ -1107,7 +1125,9 @@ async function loadSettings() {
   document.getElementById('setCustomHead').value = d.custom_head || '';
   document.getElementById('setIcpBeian').value = d.icp_beian || '';
   document.getElementById('setGonganBeian').value = d.gongan_beian || '';
-  renderAvatarPreview(d.avatar_url || '');
+  const av = d.avatar_url || '';
+  renderAvatarPreview(av);
+  document.getElementById('setAvatarUrl').value = /^https?:\/\//i.test(av) ? av : '';
   loadNavOrder(d.nav_order || '');
 }
 
