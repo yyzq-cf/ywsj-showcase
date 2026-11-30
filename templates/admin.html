@@ -40,6 +40,7 @@
     <button class="chip" data-tab="contact" onclick="switchTab('contact')">📬 联系</button>
     <button class="chip" data-tab="account" onclick="switchTab('account')">👤 账号</button>
     <button class="chip" data-tab="settings" onclick="switchTab('settings')">⚙️ 站点设置</button>
+    <button class="chip" data-tab="db" onclick="switchTab('db')">🗄️ 数据库</button>
   </div>
 
   <!-- 项目管理 tab -->
@@ -353,6 +354,25 @@
         <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="saveNavOrder()">保存导航顺序</button>
       </div>
       <button class="btn btn-primary" style="width:100%" onclick="saveSettings()">{{ t('admin.save') }}</button>
+    </div>
+  </div>
+
+  <!-- 数据库查看 tab（只读） -->
+  <div class="tab-pane" id="tab-db" style="display:none">
+    <div class="admin-toolbar">
+      <h2>🗄️ 数据库查看</h2>
+      <span style="color:var(--muted);font-size:13px">只读模式 · 仅 SELECT 查询，无写权限</span>
+    </div>
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+      <div style="min-width:180px;flex-shrink:0">
+        <div style="font-size:13px;color:var(--muted);margin-bottom:8px">数据表</div>
+        <div id="dbTableList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+      <div style="flex:1;min-width:320px;overflow:auto">
+        <div id="dbDataArea">
+          <div class="empty-state"><div class="big-icon">🗄️</div><div>选择左侧数据表查看内容</div></div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -936,7 +956,7 @@ document.querySelectorAll('#langSwitch button').forEach(b => {
 
 function switchTab(t) {
   document.querySelectorAll('.chip[data-tab]').forEach(c => c.classList.toggle('active', c.dataset.tab === t));
-  ['projects','categories','vps','social','tvbox','about','contact','account','settings'].forEach(x => {
+  ['projects','categories','vps','social','tvbox','about','contact','account','settings','db'].forEach(x => {
     document.getElementById('tab-' + x).style.display = (x === t) ? 'block' : 'none';
   });
   if (t === 'projects') renderProjects();
@@ -948,6 +968,55 @@ function switchTab(t) {
   if (t === 'contact') loadContactAdmin();
   if (t === 'account') loadAccount();
   if (t === 'settings') loadSettings();
+  if (t === 'db') loadDb();
+}
+
+// ── 数据库查看（只读）──
+async function loadDb() {
+  try {
+    const res = await fetch('/api/db/tables');
+    const data = await res.json();
+    const list = document.getElementById('dbTableList');
+    const tables = data.tables || [];
+    if (!tables.length) {
+      list.innerHTML = '<div style="color:var(--muted);font-size:13px">无数据表</div>';
+      return;
+    }
+    list.innerHTML = tables.map(t =>
+      `<button type="button" class="db-table-btn" data-table="${escapeAttr(t.name)}" onclick="loadDbTable('${escapeAttr(t.name)}')">` +
+      `<span>📋 ${escapeHtml(t.name)}</span><span class="cnt">${t.count}</span></button>`).join('');
+  } catch (e) {
+    document.getElementById('dbTableList').innerHTML = '<div style="color:#e5484d;font-size:13px">加载失败</div>';
+  }
+}
+
+async function loadDbTable(name) {
+  try {
+    document.querySelectorAll('.db-table-btn').forEach(b => b.classList.toggle('active', b.dataset.table === name));
+    const res = await fetch('/api/db/table/' + encodeURIComponent(name));
+    const data = await res.json();
+    const area = document.getElementById('dbDataArea');
+    if (data.error) {
+      area.innerHTML = `<div class="empty-state"><div class="big-icon">⚠️</div><div>${escapeHtml(data.error)}</div></div>`;
+      return;
+    }
+    const cols = data.columns || [];
+    let html = `<h3 style="margin:0 0 12px">📋 ${escapeHtml(data.name)} <span style="color:var(--muted);font-weight:400;font-size:13px">（${data.rows.length} 行 · 最多显示 500）</span></h3>`;
+    html += '<div style="overflow:auto;max-height:65vh;border:1px solid var(--border);border-radius:10px"><table class="admin-table" style="margin:0"><thead><tr>';
+    html += cols.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+    html += '</tr></thead><tbody>';
+    html += (data.rows || []).map(r => '<tr>' + cols.map(c => {
+      const v = r[c];
+      if (v === null || v === undefined) return '<td style="color:var(--muted)">NULL</td>';
+      let s = String(v);
+      if (s.length > 300) s = s.slice(0, 300) + '…';
+      return `<td title="${escapeAttr(s)}">${escapeHtml(s)}</td>`;
+    }).join('') + '</tr>').join('');
+    html += '</tbody></table></div>';
+    area.innerHTML = html;
+  } catch (e) {
+    document.getElementById('dbDataArea').innerHTML = '<div class="empty-state"><div class="big-icon">⚠️</div><div>加载失败</div></div>';
+  }
 }
 
 // ── 站点设置 ──

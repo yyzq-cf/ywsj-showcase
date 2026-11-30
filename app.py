@@ -1395,6 +1395,37 @@ def api_config():
     })
 
 
+@app.route('/api/db/tables')
+@require_auth
+def api_db_tables():
+    """列出所有数据表及行数（只读）"""
+    db = get_db()
+    rows = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+    tables = []
+    for r in rows:
+        name = r['name']
+        cnt = db.execute('SELECT COUNT(*) AS c FROM "' + name + '"').fetchone()['c']
+        tables.append({'name': name, 'count': cnt})
+    return jsonify({'tables': tables})
+
+
+@app.route('/api/db/table/<name>')
+@require_auth
+def api_db_table(name):
+    """查看单表数据（只读，白名单 + 正则双校验防注入）"""
+    import re
+    if not re.match(r'^[A-Za-z0-9_]+$', name):
+        return jsonify({'error': 'invalid table name'}), 400
+    db = get_db()
+    exists = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+    if not exists:
+        return jsonify({'error': 'table not found'}), 404
+    cols = [c[1] for c in db.execute('PRAGMA table_info("' + name + '")').fetchall()]
+    rows = db.execute('SELECT * FROM "' + name + '" LIMIT 500').fetchall()
+    data = [dict(r) for r in rows]
+    return jsonify({'name': name, 'columns': cols, 'rows': data, 'total': len(data)})
+
+
 @app.route('/api/settings', methods=['GET'])
 @require_auth
 def api_get_settings():

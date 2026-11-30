@@ -357,6 +357,11 @@ a { color: inherit; text-decoration: none; }
 .btn-sm { padding: 6px 12px; font-size: 12.5px; border-radius: 8px; }
 .btn-xs { padding: 3px 8px; font-size: 12px; border-radius: 6px; line-height: 1.2; }
 .btn-xs:disabled { opacity: 0.4; cursor: not-allowed; }
+.db-table-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; font-size:14px; text-align:left; transition:all .15s; }
+.db-table-btn:hover { border-color:#6366f1; }
+.db-table-btn.active { background:var(--grad); color:#fff; border-color:transparent; }
+.db-table-btn .cnt { font-size:12px; color:var(--muted); background:var(--card-hover); padding:2px 8px; border-radius:10px; }
+.db-table-btn.active .cnt { background:rgba(255,255,255,.22); color:#fff; }
 
 .admin-table { width: 100%; border-collapse: collapse; }
 .admin-table thead th {
