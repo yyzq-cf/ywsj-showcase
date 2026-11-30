@@ -361,7 +361,12 @@
   <div class="tab-pane" id="tab-db" style="display:none">
     <div class="admin-toolbar">
       <h2>🗄️ 数据库查看</h2>
-      <span style="color:var(--muted);font-size:13px">只读模式 · 仅 SELECT 查询，无写权限</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="color:var(--muted);font-size:13px">查看为只读 · 支持备份导出/恢复</span>
+        <button class="btn btn-primary btn-sm" onclick="exportDb()">📥 导出备份</button>
+        <button class="btn btn-sm" onclick="document.getElementById('dbImportFile').click()">📤 导入恢复</button>
+        <input type="file" id="dbImportFile" accept=".sql,.txt,.db" style="display:none" onchange="importDb(this.files[0])">
+      </div>
     </div>
     <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
       <div style="min-width:180px;flex-shrink:0">
@@ -1017,6 +1022,33 @@ async function loadDbTable(name) {
   } catch (e) {
     document.getElementById('dbDataArea').innerHTML = '<div class="empty-state"><div class="big-icon">⚠️</div><div>加载失败</div></div>';
   }
+}
+
+function exportDb() {
+  window.location.href = '/api/db/export';
+}
+
+async function importDb(file) {
+  if (!file) return;
+  if (!confirm('导入会覆盖当前所有数据（导入前会自动备份到 data/backups/ 目录）。确定继续？')) {
+    document.getElementById('dbImportFile').value = '';
+    return;
+  }
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const res = await fetch('/api/db/import', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.ok) {
+      Toast.success('导入成功，原数据已自动备份');
+      loadDb();
+    } else {
+      Toast.error('导入失败：' + (data.error || '未知错误'));
+    }
+  } catch (e) {
+    Toast.error('导入失败');
+  }
+  document.getElementById('dbImportFile').value = '';
 }
 
 // ── 站点设置 ──

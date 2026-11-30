@@ -24,7 +24,7 @@ from PIL import Image
 from PIL import ImageOps
 
 from flask import (Flask, g, request, session, redirect, url_for, render_template,
-                   jsonify, send_from_directory)
+                   jsonify, send_from_directory, Response)
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from i18n import init_i18n, t
@@ -1424,6 +1424,67 @@ def api_db_table(name):
     rows = db.execute('SELECT * FROM "' + name + '" LIMIT 500').fetchall()
     data = [dict(r) for r in rows]
     return jsonify({'name': name, 'columns': cols, 'rows': data, 'total': len(data)})
+
+
+@app.route('/api/db/export')
+@require_auth
+def api_db_export():
+    """导出全量数据库为 SQL dump（备份文件下载）"""
+    db = get_db()
+    dump = '\n'.join(db.iterdump())
+    ts = time.strftime('%Y%m%d-%H%M%S')
+    filename = 'showcase-backup-%s.sql' % ts
+    return Response(dump, mimetype='application/sql',
+                    headers={'Content-Disposition': 'attachment; filename="%s"' % filename})
+
+
+@app.route('/api/db/import', methods=['POST'])
+@require_auth
+def api_db_import():
+    """从 SQL dump 恢复数据（导入前自动备份当前数据到 data/backups/）"""
+    import shutil
+    file = request.files.get('file')
+    if not file:
+        return jsonify({'error': 'no_file'}), 400
+    sql = file.read().decode('utf-8', errors='replace')
+    if not sql.strip():
+        return jsonify({'error': 'empty_file'}), 400
+
+    # 1. 临时内存库验证 SQL 合法性（不碰真实数据）
+    tmp = sqlite3.connect(':memory:')
+    try:
+        tmp.executescript(sql)
+        tmp.commit()
+    except Exception as e:
+        tmp.close()
+        return jsonify({'error': 'invalid_sql: %s' % e}), 400
+    tmp.close()
+
+    # 2. 备份当前数据
+    backup_dir = os.path.join(DATA_DIR, 'backups')
+    os.makedirs(backup_dir, exist_ok=True)
+    ts = time.strftime('%Y%m%d-%H%M%S')
+    backup_path = os.path.join(backup_dir, 'pre-import-%s.db' % ts)
+    db = get_db()
+    db.commit()
+    shutil.copy2(DB_PATH, backup_path)
+
+    # 3. 清空现有表 + 应用导入
+    try:
+        db.execute('PRAGMA foreign_keys = OFF')
+        tables = [r['name'] for r in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()]
+        for tname in tables:
+            db.execute('DROP TABLE IF EXISTS "%s"' % tname)
+        db.commit()
+        db.executescript(sql)
+        db.execute('PRAGMA foreign_keys = ON')
+        db.commit()
+        return jsonify({'ok': True, 'backup': os.path.basename(backup_path)})
+    except Exception as e:
+        db.rollback()
+        return jsonify({'error': 'import_failed: %s' % e,
+                        'backup': os.path.basename(backup_path)}), 500
 
 
 @app.route('/api/settings', methods=['GET'])
