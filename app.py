@@ -389,6 +389,8 @@ def inject_globals():
         'tvbox_subtitle': get_setting('tvbox_subtitle', default=''),
         'tvbox_notice': get_setting('tvbox_notice', default=''),
         'nav_order': get_setting('nav_order', default=''),
+        'announcement': get_setting('announcement', default=''),
+        'announcement_enabled': get_setting('announcement_enabled', default='') == '1',
         'logged_in': session.get('logged_in', False),
         'auth_enabled': is_auth_enabled(),
     }
@@ -1511,6 +1513,8 @@ def api_get_settings():
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),
+        'announcement': get_setting('announcement', default=''),
+        'announcement_enabled': get_setting('announcement_enabled', default=''),
     })
 
 
@@ -1521,7 +1525,8 @@ def api_save_settings():
     for key in ('hero_title', 'hero_subtitle', 'navbar_icon', 'navbar_title', 'custom_head',
                 'vps_title', 'vps_subtitle', 'vps_notice', 'social_title', 'social_subtitle',
                 'social_notice', 'about_title', 'about_subtitle', 'tvbox_title', 'tvbox_subtitle',
-                'tvbox_notice', 'nav_order', 'icp_beian', 'gongan_beian', 'avatar_url'):
+                'tvbox_notice', 'nav_order', 'icp_beian', 'gongan_beian', 'avatar_url',
+                'announcement', 'announcement_enabled'):
         if key in data:
             set_setting(key, (data.get(key) or '').strip())
     return jsonify({
@@ -1546,6 +1551,8 @@ def api_save_settings():
         'icp_beian': get_setting('icp_beian', default=''),
         'gongan_beian': get_setting('gongan_beian', default=''),
         'avatar_url': get_setting('avatar_url', default=''),
+        'announcement': get_setting('announcement', default=''),
+        'announcement_enabled': get_setting('announcement_enabled', default=''),
     })
 
 

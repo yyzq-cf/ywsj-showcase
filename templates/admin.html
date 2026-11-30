@@ -350,6 +350,18 @@
         </div>
         <div style="font-size:12px;color:var(--muted)">填写后显示在首页/VPS/社交媒体页页脚。ICP 备案号自动链接到工信部官网，公安备案号链接到全国互联网安全管理服务平台。留空则不显示。</div>
       </div>
+      <!-- 全局公告跑马灯 -->
+      <div style="border-bottom:1px solid var(--border);margin-bottom:16px;padding-bottom:16px">
+        <div style="font-size:15px;font-weight:800;margin-bottom:10px">📢 全局公告跑马灯</div>
+        <div class="field" style="margin-bottom:12px">
+          <label>公告内容</label>
+          <textarea id="setAnnouncement" rows="2" style="resize:vertical" placeholder="显示在页面顶部的滚动公告，留空则不显示"></textarea>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px">
+          <input type="checkbox" id="setAnnouncementEnabled" style="width:16px;height:16px">
+          显示公告跑马灯
+        </label>
+      </div>
       <!-- 导航标签排序 -->
       <div style="border-bottom:1px solid var(--border);margin-bottom:16px;padding-bottom:16px">
         <div style="font-size:15px;font-weight:800;margin-bottom:10px">🧭 导航标签顺序</div>
@@ -1125,6 +1137,8 @@ async function loadSettings() {
   document.getElementById('setCustomHead').value = d.custom_head || '';
   document.getElementById('setIcpBeian').value = d.icp_beian || '';
   document.getElementById('setGonganBeian').value = d.gongan_beian || '';
+  document.getElementById('setAnnouncement').value = d.announcement || '';
+  document.getElementById('setAnnouncementEnabled').checked = d.announcement_enabled === '1';
   const av = d.avatar_url || '';
   renderAvatarPreview(av);
   document.getElementById('setAvatarUrl').value = /^https?:\/\//i.test(av) ? av : '';
@@ -1190,6 +1204,8 @@ async function saveSettings() {
     custom_head: document.getElementById('setCustomHead').value,
     icp_beian: document.getElementById('setIcpBeian').value,
     gongan_beian: document.getElementById('setGonganBeian').value,
+    announcement: document.getElementById('setAnnouncement').value,
+    announcement_enabled: document.getElementById('setAnnouncementEnabled').checked ? '1' : '0',
   };
   const res = await fetch('/api/settings', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
