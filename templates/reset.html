@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ t('reset.title') }} · Showcase{% endblock %}
+{% block body %}
+<button class="icon-btn" style="position:fixed;top:20px;right:20px;z-index:150" onclick="toggleTheme()">
+  <span id="themeIcon">🌙</span>
+</button>
+<div class="auth-wrap">
+  <div class="auth-card">
+  {% if invalid %}
+    <div class="auth-logo">⛔</div>
+    <h2>{{ t('reset.title') }}</h2>
+    <div class="auth-err">{{ t('reset.invalid') }}</div>
+    <div class="auth-back"><a href="/forgot">{{ t('forgot.title') }}</a></div>
+  {% else %}
+    <div class="auth-logo">🔑</div>
+    <h2>{{ t('reset.title') }}</h2>
+    <p class="auth-sub">{{ t('reset.sub') }}</p>
+    <input type="hidden" id="rsToken" value="{{ token }}">
+    <div class="auth-field">
+      <label>{{ t('reset.password') }}</label>
+      <input type="password" id="rsPw" autofocus>
+    </div>
+    <div class="auth-field">
+      <label>{{ t('reset.confirm') }}</label>
+      <input type="password" id="rsPw2">
+    </div>
+    <button class="btn btn-primary" style="width:100%" onclick="submitReset()">{{ t('reset.submit') }}</button>
+    <div id="rsMsg" style="display:none;margin-top:14px;font-size:13px;line-height:1.6"></div>
+    <div class="auth-back"><a href="/login">{{ t('reset.back_login') }}</a></div>
+  {% endif %}
+  </div>
+</div>
+<script>
+function rsShow(text, err) {
+  const m = document.getElementById('rsMsg');
+  m.textContent = text;
+  m.style.display = 'block';
+  m.style.color = err ? 'var(--danger, #ef4444)' : 'var(--ok, #22c55e)';
+}
+async function submitReset() {
+  const token = document.getElementById('rsToken').value;
+  const pw = document.getElementById('rsPw').value;
+  const pw2 = document.getElementById('rsPw2').value;
+  if (pw.length < 6) { rsShow('{{ t('reset.weak') }}', true); return; }
+  if (pw !== pw2) { rsShow('{{ t('reset.mismatch') }}', true); return; }
+  try {
+    const res = await fetch('/api/reset', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ token, password: pw })
+    });
+    const d = await res.json();
+    if (res.ok) {
+      rsShow('{{ t('reset.success') }}', false);
+      setTimeout(() => { location.href = '/login'; }, 1500);
+    } else if (d.error === 'weak') rsShow('{{ t('reset.weak') }}', true);
+    else rsShow('{{ t('reset.invalid') }}', true);
+  } catch (e) { rsShow('{{ t('common.error') }}', true); }
+}
+</script>
+{% endblock %}

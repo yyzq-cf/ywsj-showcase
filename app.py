@@ -68,6 +68,9 @@ _2FA_EXPIRE = 3 * 60  # 密码→TOTP 两阶段完成的时限(180s)
 _2FA_MAX_ATTEMPTS = 5
 TOTP_ISSUER = 'ywsj-showcase'
 
+# 找回密码
+RESET_EXPIRE = 15 * 60  # 重置链接有效期(15分钟)
+
 init_i18n(app)
 
 APP_VERSION = os.environ.get('APP_VERSION', 'dev')
@@ -167,6 +170,10 @@ def init_db():
             db.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
         if 'email' not in ucols:
             db.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
+        if 'reset_token' not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN reset_token TEXT DEFAULT ''")
+        if 'reset_token_expire' not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN reset_token_expire TEXT DEFAULT ''")
         # vps_plans 表 group_name 列 (莱卡云多线路分组)
         plcols = [r[1] for r in db.execute('PRAGMA table_info(vps_plans)').fetchall()]
         if 'group_name' not in plcols:
@@ -188,6 +195,8 @@ def init_db():
         password_hash TEXT NOT NULL,
         email TEXT DEFAULT '',
         totp_secret TEXT DEFAULT '',
+        reset_token TEXT DEFAULT '',
+        reset_token_expire TEXT DEFAULT '',
         created_at TEXT DEFAULT (datetime('now','localtime'))
     );
     CREATE TABLE IF NOT EXISTS categories (
@@ -541,6 +550,148 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for('index'))
+
+
+# ── 找回密码 / 重置密码 ─────────────────────────────────────────────
+def _smtp_config():
+    """读取 SMTP 配置，返回 dict。缺失则返回 None。"""
+    host = get_setting('smtp_host', '').strip()
+    user = get_setting('smtp_user', '').strip()
+    pwd = get_setting('smtp_pass', '').strip()
+    if not (host and user and pwd):
+        return None
+    try:
+        port = int(get_setting('smtp_port', '465') or '465')
+    except ValueError:
+        port = 465
+    return {'host': host, 'port': port, 'user': user, 'pwd': pwd}
+
+
+def send_reset_email(to_email, reset_url):
+    """发送重置密码邮件。返回 (ok: bool, err: str)。"""
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.header import Header
+    cfg = _smtp_config()
+    if not cfg:
+        return False, 'not_configured'
+    site = get_setting('hero_title', '') or get_setting('navbar_title', '') or 'Showcase'
+    body = (f'您在 {site} 请求了重置密码。\n\n'
+            f'请在 15 分钟内点击以下链接设置新密码：\n\n{reset_url}\n\n'
+            f'如果不是您本人操作，请忽略此邮件。')
+    msg = MIMEText(body, 'plain', 'utf-8')
+    msg['Subject'] = Header(f'[{site}] 重置密码', 'utf-8')
+    msg['From'] = cfg['user']
+    msg['To'] = to_email
+    try:
+        if cfg['port'] == 465:
+            server = smtplib.SMTP_SSL(cfg['host'], cfg['port'], timeout=20)
+        else:
+            server = smtplib.SMTP(cfg['host'], cfg['port'], timeout=20)
+            server.starttls()
+        server.login(cfg['user'], cfg['pwd'])
+        server.sendmail(cfg['user'], [to_email], msg.as_string())
+        try:
+            server.quit()
+        except Exception:
+            pass
+        return True, ''
+    except Exception as e:
+        return False, str(e)
+
+
+@app.route('/forgot', methods=['GET'])
+def forgot():
+    if not is_auth_enabled():
+        return redirect(url_for('setup'))
+    return render_template('forgot.html')
+
+
+@app.route('/api/forgot', methods=['POST'])
+def api_forgot():
+    data = request.get_json(silent=True) or request.form
+    email = (data.get('email') or '').strip()
+    if email.count('@') != 1 or '.' not in email.split('@')[-1]:
+        return jsonify({'error': 'email_invalid'}), 400
+    db = get_db()
+    user = db.execute('SELECT * FROM users WHERE email=?', (email,)).fetchone()
+    # 无论是否匹配都返回 ok，避免泄露邮箱是否注册（防枚举）
+    if user:
+        token = os.urandom(32).hex()
+        db.execute('UPDATE users SET reset_token=?, reset_token_expire=? WHERE id=?',
+                   (token, str(time.time() + RESET_EXPIRE), user['id']))
+        db.commit()
+        reset_url = request.host_url.rstrip('/') + url_for('reset_password', token=token)
+        ok, err = send_reset_email(email, reset_url)
+        if not ok:
+            return jsonify({'error': 'send_failed', 'detail': err if app.debug else ''}), 500
+    return jsonify({'ok': True})
+
+
+@app.route('/reset/<token>', methods=['GET'])
+def reset_password(token):
+    if not is_auth_enabled():
+        return redirect(url_for('setup'))
+    db = get_db()
+    user = db.execute('SELECT * FROM users WHERE reset_token=?', (token,)).fetchone()
+    valid = False
+    if user and user['reset_token_expire']:
+        try:
+            valid = time.time() < float(user['reset_token_expire'])
+        except ValueError:
+            valid = False
+    if not valid:
+        return render_template('reset.html', invalid=True)
+    return render_template('reset.html', invalid=False, token=token)
+
+
+@app.route('/api/reset', methods=['POST'])
+def api_reset():
+    data = request.get_json(silent=True) or request.form
+    token = (data.get('token') or '').strip()
+    password = data.get('password') or ''
+    db = get_db()
+    user = db.execute('SELECT * FROM users WHERE reset_token=?', (token,)).fetchone()
+    if not user or not user['reset_token_expire']:
+        return jsonify({'error': 'invalid'}), 400
+    try:
+        expired = time.time() >= float(user['reset_token_expire'])
+    except ValueError:
+        expired = True
+    if expired:
+        return jsonify({'error': 'expired'}), 400
+    if len(password) < 6:
+        return jsonify({'error': 'weak'}), 400
+    db.execute("UPDATE users SET password_hash=?, reset_token='', reset_token_expire='' WHERE id=?",
+               (generate_password_hash(password), user['id']))
+    db.commit()
+    session.clear()
+    return jsonify({'ok': True})
+
+
+# ── SMTP 配置 API（后台管理）──────────────────────────────────────────
+@app.route('/api/smtp', methods=['GET'])
+@require_auth
+def api_smtp_get():
+    return jsonify({
+        'host': get_setting('smtp_host', ''),
+        'port': get_setting('smtp_port', '465'),
+        'user': get_setting('smtp_user', ''),
+        'configured': bool(get_setting('smtp_pass', '')),
+    })
+
+
+@app.route('/api/smtp', methods=['POST'])
+@require_auth
+def api_smtp_save():
+    data = request.get_json(silent=True) or request.form
+    for key in ('smtp_host', 'smtp_port', 'smtp_user'):
+        if key in data:
+            set_setting(key, (data.get(key) or '').strip())
+    pwd = (data.get('smtp_pass') or '').strip()
+    if pwd:  # 留空不修改已有授权码
+        set_setting('smtp_pass', pwd)
+    return jsonify({'ok': True, 'configured': bool(get_setting('smtp_pass', ''))})
 
 
 # ── 公开 API：作品数据 ────────────────────────────────────────────────

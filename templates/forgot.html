@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ t('forgot.title') }} · Showcase{% endblock %}
+{% block body %}
+<button class="icon-btn" style="position:fixed;top:20px;right:20px;z-index:150" onclick="toggleTheme()">
+  <span id="themeIcon">🌙</span>
+</button>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">📧</div>
+    <h2>{{ t('forgot.title') }}</h2>
+    <p class="auth-sub">{{ t('forgot.sub') }}</p>
+    <div class="auth-field">
+      <label>{{ t('forgot.email') }}</label>
+      <input type="email" id="fgEmail" autofocus placeholder="you@example.com">
+    </div>
+    <button class="btn btn-primary" style="width:100%" onclick="submitForgot()">{{ t('forgot.submit') }}</button>
+    <div id="fgMsg" style="display:none;margin-top:14px;font-size:13px;line-height:1.6"></div>
+    <div class="auth-back"><a href="/login">← {{ t('login.back_pw') }}</a></div>
+  </div>
+</div>
+<script>
+function fgShow(text, err) {
+  const m = document.getElementById('fgMsg');
+  m.textContent = text;
+  m.style.display = 'block';
+  m.style.color = err ? 'var(--danger, #ef4444)' : 'var(--ok, #22c55e)';
+}
+async function submitForgot() {
+  const email = document.getElementById('fgEmail').value.trim();
+  if (!email) { fgShow('{{ t('forgot.invalid') }}', true); return; }
+  try {
+    const res = await fetch('/api/forgot', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ email })
+    });
+    const d = await res.json();
+    if (res.ok) fgShow('{{ t('forgot.sent') }}', false);
+    else if (d.error === 'email_invalid') fgShow('{{ t('forgot.invalid') }}', true);
+    else if (d.error === 'send_failed') fgShow('{{ t('forgot.send_failed') }}', true);
+    else fgShow('{{ t('common.error') }}', true);
+  } catch (e) { fgShow('{{ t('common.error') }}', true); }
+}
+</script>
+{% endblock %}
