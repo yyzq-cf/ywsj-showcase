@@ -244,6 +244,10 @@
           <input type="text" id="accUsername">
         </div>
         <div class="auth-field">
+          <label>邮箱</label>
+          <input type="email" id="accEmail" placeholder="用于找回密码 / 资料显示，留空清除">
+        </div>
+        <div class="auth-field">
           <label>{{ t('login.password') }} (新)</label>
           <input type="password" id="accNewPw" placeholder="留空则不修改">
         </div>
@@ -2405,6 +2409,7 @@ async function loadAccount() {
   const res = await fetch('/api/account');
   const d = await res.json();
   document.getElementById('accUsername').value = d.username || '';
+  document.getElementById('accEmail').value = d.email || '';
   document.getElementById('accNewPw').value = '';
   document.getElementById('accOldPw').value = '';
   await loadTwofaStatus();
@@ -2412,6 +2417,7 @@ async function loadAccount() {
 async function saveAccount() {
   const data = {
     username: document.getElementById('accUsername').value,
+    email: document.getElementById('accEmail').value,
     new_password: document.getElementById('accNewPw').value,
     old_password: document.getElementById('accOldPw').value,
   };
@@ -2421,6 +2427,7 @@ async function saveAccount() {
     const d = await res.json().catch(() => ({}));
     if (d.error === 'old_password_wrong') Toast.error('当前密码错误');
     else if (d.error === 'username_exists') Toast.error('用户名已存在');
+    else if (d.error === 'email_invalid') Toast.error('邮箱格式不正确');
     else Toast.error(I18N.t('common.error'));
   }
 }

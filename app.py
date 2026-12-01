@@ -161,10 +161,12 @@ def init_db():
             db.execute("ALTER TABLE projects ADD COLUMN cover_rotate INTEGER DEFAULT 0")
         if 'cover_auto' not in pcols:
             db.execute("ALTER TABLE projects ADD COLUMN cover_auto INTEGER DEFAULT 0")
-        # users 表 totp_secret 列
+        # users 表 totp_secret / email 列
         ucols = [r[1] for r in db.execute('PRAGMA table_info(users)').fetchall()]
         if 'totp_secret' not in ucols:
             db.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
+        if 'email' not in ucols:
+            db.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
         # vps_plans 表 group_name 列 (莱卡云多线路分组)
         plcols = [r[1] for r in db.execute('PRAGMA table_info(vps_plans)').fetchall()]
         if 'group_name' not in plcols:
@@ -184,6 +186,7 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
+        email TEXT DEFAULT '',
         totp_secret TEXT DEFAULT '',
         created_at TEXT DEFAULT (datetime('now','localtime'))
     );
@@ -1774,8 +1777,9 @@ def api_delete_category(name):
 @require_auth
 def api_account():
     db = get_db()
-    user = db.execute('SELECT username FROM users ORDER BY id LIMIT 1').fetchone()
-    return jsonify({'username': user['username'] if user else ''})
+    user = db.execute('SELECT username, email FROM users ORDER BY id LIMIT 1').fetchone()
+    return jsonify({'username': user['username'] if user else '',
+                    'email': user['email'] if user else ''})
 
 
 @app.route('/api/account', methods=['POST'])
@@ -1793,14 +1797,19 @@ def api_update_account():
             session['username'] = username
         except sqlite3.IntegrityError:
             return jsonify({'error': 'username_exists'}), 409
+    email = (data.get('email') or '').strip()
+    if email != user['email']:
+        if email and (email.count('@') != 1 or '.' not in email.split('@')[-1]):
+            return jsonify({'error': 'email_invalid'}), 400
+        db.execute('UPDATE users SET email=? WHERE id=?', (email, user['id']))
     if new_pw:
         if not check_password_hash(user['password_hash'], old_pw):
             return jsonify({'error': 'old_password_wrong'}), 400
         db.execute('UPDATE users SET password_hash=? WHERE id=?',
                    (generate_password_hash(new_pw), user['id']))
     db.commit()
-    updated = db.execute('SELECT username FROM users ORDER BY id LIMIT 1').fetchone()
-    return jsonify({'ok': True, 'username': updated['username']})
+    updated = db.execute('SELECT username, email FROM users ORDER BY id LIMIT 1').fetchone()
+    return jsonify({'ok': True, 'username': updated['username'], 'email': updated['email']})
 
 
 # ── TOTP 2FA 管理 API ────────────────────────────────────────────────
