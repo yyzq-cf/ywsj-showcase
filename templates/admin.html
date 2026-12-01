@@ -293,7 +293,7 @@
       <!-- 邮件服务 SMTP 配置 -->
       <div class="auth-card" style="width:100%;max-width:460px;margin:0;background:var(--card)">
         <div class="auth-logo">📧</div>
-        <h2 style="text-align:center">邮件服务 (SMTP)</h2>
+        <h2 style="text-align:center">邮件服务 (SMTP) <span id="smtpBadge" style="display:inline-block;font-size:12px;padding:3px 12px;border-radius:999px;margin-left:4px;vertical-align:middle"></span></h2>
         <p class="auth-sub">配置找回密码用的邮件发送服务，授权码存数据库不进代码仓库</p>
         <div class="auth-field">
           <label>SMTP 服务器</label>
@@ -311,8 +311,15 @@
           <label>授权码</label>
           <input type="password" id="smtpPass" placeholder="已配置则留空不修改" autocomplete="new-password">
         </div>
+        <div class="auth-field">
+          <label>测试收件邮箱（可选，默认发到发件邮箱自己）</label>
+          <input type="text" id="smtpTo" placeholder="留空则发到发件邮箱">
+        </div>
         <div id="smtpStatus" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
-        <button class="btn btn-primary" style="width:100%" onclick="saveSmtp()">保存 SMTP 配置</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" style="flex:1" onclick="saveSmtp()">保存配置</button>
+          <button class="btn" style="flex:1" onclick="testSmtp()" id="smtpTestBtn">📤 发送测试邮件</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2466,12 +2473,36 @@ async function loadSmtp() {
     document.getElementById('smtpPort').value = d.port || '';
     document.getElementById('smtpUser').value = d.user || '';
     document.getElementById('smtpPass').value = '';
-    const st = document.getElementById('smtpStatus');
-    st.textContent = d.configured
-      ? '✅ 已配置邮件服务（授权码已保存，留空不修改）'
-      : '⚠️ 尚未配置邮件服务，找回密码将无法发信';
-    st.style.color = d.configured ? 'var(--success, #22c55e)' : 'var(--muted)';
+    document.getElementById('smtpTo').value = d.user || '';
+    renderSmtpStatus(d);
   } catch (e) { /* 静默 */ }
+}
+function renderSmtpStatus(d) {
+  const badge = document.getElementById('smtpBadge');
+  const st = document.getElementById('smtpStatus');
+  const map = {
+    ok:           { text: '🟢 可用',     bg: 'rgba(34,197,94,0.16)',  color: '#22c55e' },
+    failed:       { text: '🔴 不可用',   bg: 'rgba(239,68,68,0.16)',  color: '#ef4444' },
+    configured:   { text: '🟡 未验证',   bg: 'rgba(245,158,11,0.16)', color: '#f59e0b' },
+    unconfigured: { text: '⚪ 未配置',   bg: 'rgba(148,163,184,0.16)',color: '#94a3b8' },
+  };
+  const m = map[d.status] || map.unconfigured;
+  badge.textContent = m.text;
+  badge.style.background = m.bg;
+  badge.style.color = m.color;
+  if (d.status === 'ok') {
+    st.textContent = '✅ 邮件服务可用' + (d.last_test_at ? ' · 上次验证 ' + d.last_test_at : '');
+    st.style.color = '#22c55e';
+  } else if (d.status === 'failed') {
+    st.textContent = '❌ 发信失败' + (d.last_error ? '：' + d.last_error : '');
+    st.style.color = '#ef4444';
+  } else if (d.status === 'configured') {
+    st.textContent = '🟡 已配置但未验证，点「发送测试邮件」确认是否可用';
+    st.style.color = '#f59e0b';
+  } else {
+    st.textContent = '⚠️ 尚未配置邮件服务，找回密码将无法发信';
+    st.style.color = 'var(--muted)';
+  }
 }
 async function saveSmtp() {
   const data = {
@@ -2483,6 +2514,42 @@ async function saveSmtp() {
   const res = await fetch('/api/smtp', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
   if (res.ok) { Toast.success(I18N.t('common.saved')); await loadSmtp(); }
   else Toast.error(I18N.t('common.error'));
+}
+async function testSmtp() {
+  const btn = document.getElementById('smtpTestBtn');
+  const st = document.getElementById('smtpStatus');
+  const data = {
+    smtp_host: document.getElementById('smtpHost').value,
+    smtp_port: document.getElementById('smtpPort').value,
+    smtp_user: document.getElementById('smtpUser').value,
+    smtp_pass: document.getElementById('smtpPass').value,
+    smtp_to: document.getElementById('smtpTo').value,
+  };
+  btn.disabled = true;
+  btn.textContent = '⏳ 发送中…';
+  st.textContent = '正在发送测试邮件…';
+  st.style.color = 'var(--muted)';
+  try {
+    const res = await fetch('/api/smtp/test', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+    const d = await res.json();
+    if (res.ok) {
+      Toast.success('测试邮件已发送到 ' + (d.to || '') + '，请查收');
+      await loadSmtp();
+    } else {
+      const msg = d.error === 'not_configured'
+        ? '请先填写服务器 / 发件邮箱 / 授权码'
+        : '发信失败：' + (d.detail || '未知错误');
+      st.textContent = '❌ ' + msg;
+      st.style.color = 'var(--danger, #ef4444)';
+      Toast.error(msg);
+    }
+  } catch (e) {
+    st.textContent = '❌ 请求失败，请重试';
+    st.style.color = 'var(--danger, #ef4444)';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📤 发送测试邮件';
+  }
 }
 
 // ── TOTP 2FA ──

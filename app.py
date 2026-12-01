@@ -673,11 +673,22 @@ def api_reset():
 @app.route('/api/smtp', methods=['GET'])
 @require_auth
 def api_smtp_get():
+    host = get_setting('smtp_host', '')
+    user = get_setting('smtp_user', '')
+    configured = bool(host and user and get_setting('smtp_pass', ''))
+    status = get_setting('smtp_status', '')  # 'ok' / 'failed' / ''
+    if not configured:
+        status = 'unconfigured'
+    elif not status:
+        status = 'configured'
     return jsonify({
-        'host': get_setting('smtp_host', ''),
+        'host': host,
         'port': get_setting('smtp_port', '465'),
-        'user': get_setting('smtp_user', ''),
-        'configured': bool(get_setting('smtp_pass', '')),
+        'user': user,
+        'configured': configured,
+        'status': status,
+        'last_test_at': get_setting('smtp_last_test', ''),
+        'last_error': get_setting('smtp_last_error', ''),
     })
 
 
@@ -691,7 +702,58 @@ def api_smtp_save():
     pwd = (data.get('smtp_pass') or '').strip()
     if pwd:  # 留空不修改已有授权码
         set_setting('smtp_pass', pwd)
+    # 配置变更后重置验证状态，需重新测试
+    set_setting('smtp_status', '')
+    set_setting('smtp_last_test', '')
+    set_setting('smtp_last_error', '')
     return jsonify({'ok': True, 'configured': bool(get_setting('smtp_pass', ''))})
+
+
+@app.route('/api/smtp/test', methods=['POST'])
+@require_auth
+def api_smtp_test():
+    """用表单里的配置（密码留空则用已保存的）实际发一封测试邮件，验证 SMTP 是否正常。"""
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.header import Header
+    data = request.get_json(silent=True) or request.form
+    host = (data.get('smtp_host') or '').strip()
+    try:
+        port = int((data.get('smtp_port') or '465') or '465')
+    except ValueError:
+        port = 465
+    user = (data.get('smtp_user') or '').strip()
+    pwd = (data.get('smtp_pass') or '').strip()
+    if not pwd:  # 密码留空 → 用已保存的授权码
+        pwd = get_setting('smtp_pass', '').strip()
+    to = (data.get('smtp_to') or user).strip()
+    if not (host and user and pwd):
+        return jsonify({'error': 'not_configured'}), 400
+    msg = MIMEText('这是一封测试邮件，说明 SMTP 配置正确、发信正常。', 'plain', 'utf-8')
+    msg['Subject'] = Header('SMTP 测试邮件', 'utf-8')
+    msg['From'] = user
+    msg['To'] = to
+    try:
+        if port == 465:
+            server = smtplib.SMTP_SSL(host, port, timeout=20)
+        else:
+            server = smtplib.SMTP(host, port, timeout=20)
+            server.starttls()
+        server.login(user, pwd)
+        server.sendmail(user, [to], msg.as_string())
+        try:
+            server.quit()
+        except Exception:
+            pass
+        set_setting('smtp_status', 'ok')
+        set_setting('smtp_last_test', time.strftime('%Y-%m-%d %H:%M:%S'))
+        set_setting('smtp_last_error', '')
+        return jsonify({'ok': True, 'to': to})
+    except Exception as e:
+        set_setting('smtp_status', 'failed')
+        set_setting('smtp_last_test', time.strftime('%Y-%m-%d %H:%M:%S'))
+        set_setting('smtp_last_error', str(e)[:200])
+        return jsonify({'error': 'send_failed', 'detail': str(e)[:200]}), 500
 
 
 # ── 公开 API：作品数据 ────────────────────────────────────────────────
