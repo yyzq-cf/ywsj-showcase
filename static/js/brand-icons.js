@@ -23,3 +23,8 @@ function brandSvg(key, size) {
 function isBrandToken(v) { return typeof v === "string" && v.indexOf("brand:") === 0; }
 // 由 token 渲染品牌 SVG, 不支持返回空
 function brandFromToken(v, size) { return isBrandToken(v) ? brandSvg(v.slice(6), size) : ""; }
+
+// 渲染任意 icon 字段: brand:xxx → SVG, 否则返回空字符串(调用方 fallback 到原有 emoji/图片逻辑)
+function brandIconHtml(v, size) {
+  return isBrandToken(v) ? brandSvg((v || '').slice(6), size || 24) : '';
+}

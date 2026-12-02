@@ -85,6 +85,7 @@ async function loadSocial() {
 function socialIconHtml(s) {
   const v = (s || '').trim();
   if (!v) return '🔗';
+  if (isBrandToken(v)) return brandSvg(v.slice(6), 28);
   if (/^https?:\/\//i.test(v)) return `<img src="${escapeAttr(v)}" alt="" loading="lazy">`;
   return `<span class="soc-emoji">${escapeHtml(v)}</span>`;
 }

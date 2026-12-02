@@ -74,7 +74,7 @@ function qrHtml(item) {
   if (href) valueHtml = `<a href="${escapeAttr(href)}" ${/^https?:/i.test(href) ? 'target="_blank" rel="noopener"' : ''}>${escapeHtml(value)}${/^https?:/i.test(href) ? ' ↗' : ''}</a>`;
   return `
   <div class="contact-card">
-    <div class="contact-icon" style="--tile-color:${item.color || '#6366f1'}"><span>${escapeHtml(item.icon || '📞')}</span></div>
+    <div class="contact-icon" style="--tile-color:${item.color || '#6366f1'}"><span>${brandIconHtml(item.icon, 26) || escapeHtml(item.icon || '📞')}</span></div>
     <div class="contact-info">
       <strong>${escapeHtml(item.name)}</strong>
       <div class="contact-actions">
@@ -107,7 +107,7 @@ function renderContact(data) {
       <h2 class="contact-heading">🤝 ${I18N.t('contact.cooperation')}</h2>
       <div class="coop-grid">${coops.map(c => `
         <div class="coop-card">
-          <div class="coop-icon">${escapeHtml(c.icon || '🤝')}</div>
+          <div class="coop-icon">${brandIconHtml(c.icon, 24) || escapeHtml(c.icon || '🤝')}</div>
           <h3>${escapeHtml(c.title || '')}</h3>
           <p>${escapeHtml(c.description || '')}</p>
         </div>`).join('')}</div>
@@ -119,7 +119,7 @@ function renderContact(data) {
       <h2 class="contact-heading">🌐 ${I18N.t('contact.platforms')}</h2>
       <p class="platform-hint">${I18N.t('contact.platforms_hint')}</p>
       <div class="platform-links">${platforms.map(p => `
-        <a class="platform-chip" href="${escapeAttr(p.url || '#')}" target="_blank" rel="noopener">${escapeHtml(p.icon || '')} ${escapeHtml(p.label || '')}</a>`).join('')}</div>
+        <a class="platform-chip" href="${escapeAttr(p.url || '#')}" target="_blank" rel="noopener">${brandIconHtml(p.icon, 18) || escapeHtml(p.icon || '')} ${escapeHtml(p.label || '')}</a>`).join('')}</div>
     </section>`;
   }
   if (!html) {
