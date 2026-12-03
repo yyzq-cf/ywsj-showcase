@@ -373,6 +373,11 @@
         <textarea id="setCustomHead" rows="5" style="resize:vertical" placeholder="插入到所有页面 &lt;head&gt; 的代码，可用于：&#10;• 统计代码 (Umami / 百度 / 谷歌)</br>• 自定义 CSS / JS</br>• 第三方插件脚本&#10;例如：&#10;<!-- &lt;script&gt;...&lt;/script&gt; -->"></textarea>
         <div style="font-size:12px;color:var(--muted);margin-top:4px">插入到所有页面（含首页/后台/登录页）的 &lt;head&gt; 区域，可放统计代码、自定义脚本、站点验证等。留空则不输出。</div>
       </div>
+      <div class="field" style="margin-bottom:16px">
+        <label>🧩 自定义 Body 代码</label>
+        <textarea id="setCustomBody" rows="5" style="resize:vertical" placeholder="插入到所有页面 &lt;/body&gt; 前的代码，可用于：&#10;• 浮动组件 / 在线客服&#10;• 异步统计代码&#10;• 第三方插件脚本&#10;留空则不输出。"></textarea>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">插入到所有页面（含首页/后台/登录页）的 &lt;/body&gt; 前区域，可放浮动组件、客服插件、异步统计等。留空则不输出。</div>
+      </div>
       <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px">
         <div style="font-size:15px;font-weight:800;margin-bottom:10px">📜 备案信息</div>
         <div class="field" style="margin-bottom:16px">
@@ -1170,6 +1175,7 @@ async function loadSettings() {
   document.getElementById('setHeroTitle').value = d.hero_title || '';
   document.getElementById('setHeroSubtitle').value = d.hero_subtitle || '';
   document.getElementById('setCustomHead').value = d.custom_head || '';
+  document.getElementById('setCustomBody').value = d.custom_body || '';
   document.getElementById('setIcpBeian').value = d.icp_beian || '';
   document.getElementById('setGonganBeian').value = d.gongan_beian || '';
   document.getElementById('setAnnouncement').value = d.announcement || '';
@@ -1237,6 +1243,7 @@ async function saveSettings() {
     hero_title: document.getElementById('setHeroTitle').value,
     hero_subtitle: document.getElementById('setHeroSubtitle').value,
     custom_head: document.getElementById('setCustomHead').value,
+    custom_body: document.getElementById('setCustomBody').value,
     icp_beian: document.getElementById('setIcpBeian').value,
     gongan_beian: document.getElementById('setGonganBeian').value,
     announcement: document.getElementById('setAnnouncement').value,

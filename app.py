@@ -388,6 +388,7 @@ def inject_globals():
         'navbar_icon': get_setting('navbar_icon', default=''),
         'navbar_title': get_setting('navbar_title', default=''),
         'custom_head': get_setting('custom_head', default=''),
+        'custom_body': get_setting('custom_body', default=''),
         'vps_title': get_setting('vps_title', default=''),
         'vps_subtitle': get_setting('vps_subtitle', default=''),
         'vps_notice': get_setting('vps_notice', default=''),
@@ -1714,6 +1715,7 @@ def api_get_settings():
         'navbar_icon': get_setting('navbar_icon', default=''),
         'navbar_title': get_setting('navbar_title', default=''),
         'custom_head': get_setting('custom_head', default=''),
+        'custom_body': get_setting('custom_body', default=''),
         'vps_title': get_setting('vps_title', default=''),
         'vps_subtitle': get_setting('vps_subtitle', default=''),
         'vps_notice': get_setting('vps_notice', default=''),
@@ -1738,7 +1740,7 @@ def api_get_settings():
 @require_auth
 def api_save_settings():
     data = request.get_json(silent=True) or request.form
-    for key in ('hero_title', 'hero_subtitle', 'navbar_icon', 'navbar_title', 'custom_head',
+    for key in ('hero_title', 'hero_subtitle', 'navbar_icon', 'navbar_title', 'custom_head', 'custom_body',
                 'vps_title', 'vps_subtitle', 'vps_notice', 'social_title', 'social_subtitle',
                 'social_notice', 'about_title', 'about_subtitle', 'tvbox_title', 'tvbox_subtitle',
                 'tvbox_notice', 'nav_order', 'icp_beian', 'gongan_beian', 'avatar_url',
@@ -1752,6 +1754,7 @@ def api_save_settings():
         'navbar_icon': get_setting('navbar_icon', default=''),
         'navbar_title': get_setting('navbar_title', default=''),
         'custom_head': get_setting('custom_head', default=''),
+        'custom_body': get_setting('custom_body', default=''),
         'vps_title': get_setting('vps_title', default=''),
         'vps_subtitle': get_setting('vps_subtitle', default=''),
         'vps_notice': get_setting('vps_notice', default=''),
