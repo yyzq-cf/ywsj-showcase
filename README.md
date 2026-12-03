@@ -4,6 +4,8 @@
 ![Docker Pulls](https://img.shields.io/docker/pulls/ywsj/showcase)
 ![GitHub stars](https://img.shields.io/github/stars/yyzq-cf/ywsj-showcase)
 
+🏠 **在线演示**：[home.ywsj365.com](https://home.ywsj365.com/)
+
 > 一个精致的**个人主页系统**：用磁贴卡片墙展示你的作品，内置 **VPS 推荐 / 社交媒体 / 联系 / 关于我 / TVBox 接口** 五个独立页面，并带一个功能完整的后台管理面板。中英双语、响应式、Docker 一键部署。
 
 ## ✨ 功能特性
