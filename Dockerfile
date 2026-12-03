@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 
 LABEL org.opencontainers.image.source="https://github.com/yyzq-cf/ywsj-showcase"
-LABEL org.opencontainers.image.description="作品集展示墙 - 个人项目卡片墙主页"
+LABEL org.opencontainers.image.description="个人主页/作品展示墙 - 磁贴卡片墙 + VPS/社交/联系/关于我/TVBox 多页面 + 后台管理"
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \

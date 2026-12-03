@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ywsj-showcase — 作品展示墙
-个人作品集主页：磁贴卡片墙展示过往项目，分类筛选 + 搜索 + 后台管理。
+"""ywsj-showcase — 个人主页 / 作品展示墙
+个人主页系统：磁贴卡片墙展示作品，内置 VPS 推荐 / 社交媒体 / 联系 / 关于我 / TVBox 五个独立页面，带完整后台管理。
 """
 import os
 import io
