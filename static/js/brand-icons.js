@@ -28,3 +28,25 @@ function brandFromToken(v, size) { return isBrandToken(v) ? brandSvg(v.slice(6),
 function brandIconHtml(v, size) {
   return isBrandToken(v) ? brandSvg((v || '').slice(6), size || 24) : '';
 }
+
+// ── 统一图标渲染 (所有页面的 icon 字段都走这里，避免 brand:xxx 被当成文字输出) ──
+// brand:xxx → 品牌 SVG | http(s):// → 图片 | 其余 (emoji/文字) → 原样
+function _biEscape(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function iconHtml(v, size) {
+  const s = (v == null ? '' : String(v)).trim();
+  if (!s) return '';
+  const svg = brandFromToken(s, size || 24);
+  if (svg) return svg;
+  const px = size || 24;
+  if (/^https?:\/\//i.test(s)) {
+    return `<img src="${_biEscape(s)}" alt="" loading="lazy" style="width:${px}px;height:${px}px;object-fit:contain;border-radius:4px">`;
+  }
+  return _biEscape(s);
+}
+// <option>/纯文本场景: brand token 无法渲染 SVG，返回空串避免露出 "brand:xxx"
+function iconText(v) {
+  const s = (v == null ? '' : String(v)).trim();
+  return isBrandToken(s) ? '' : s;
+}

@@ -131,15 +131,9 @@ function catLabel(name) {
   const c = cats.find(x => x.name === name);
   return c ? c.label : name;
 }
-// 分类图标：brand:xxx token 渲染成 SVG，其余按 emoji/文本显示
+// 分类图标：统一走 iconHtml (brand:xxx → SVG / 图片 URL / emoji)
 function chipIcon(v, size) {
-  const s = (v || '').trim();
-  if (!s) return '📁';
-  if (typeof brandIconHtml === 'function') {
-    const svg = brandIconHtml(s, size || 15);
-    if (svg) return svg;
-  }
-  return escapeHtml(s);
+  return iconHtml(v, size || 15) || '📁';
 }
 function renderWall() {
   const wall = document.getElementById('wall');
@@ -169,10 +163,10 @@ function renderWall() {
         <div class="cover3d ${hasCover ? 'has-cover' : ''}${autoFl}" style="${autoFl ? `--flip-delay:${(i % 5) * 0.4}s` : ''}">
           <div class="cover-face cover-front">
             ${hasCover ? `<img src="${escapeAttr(p.cover_url)}" alt="" draggable="false" style="--cover-rotate:${parseInt(p.cover_rotate)||0}deg">`
-                        : `<div class="tile-icon">${p.icon || '📦'}</div>`}
+                        : `<div class="tile-icon">${iconHtml(p.icon, 44) || '📦'}</div>`}
           </div>
           <div class="cover-face cover-back">
-            <div class="tile-icon">${p.icon || '📦'}</div>
+            <div class="tile-icon">${iconHtml(p.icon, 44) || '📦'}</div>
           </div>
         </div>
       </div>
@@ -210,7 +204,7 @@ function openDetail(id) {
     mi.innerHTML = `<img src="${escapeAttr(p.cover_url)}" alt="" draggable="false" style="--cover-rotate:${parseInt(p.cover_rotate)||0}deg">`;
   } else {
     mi.classList.remove('has-cover');
-    mi.textContent = p.icon || '📦';
+    mi.innerHTML = iconHtml(p.icon, 44) || '📦';
   }
   mi.style.setProperty('--tile-color', p.color || '#6366f1');
   document.getElementById('dmTitle').textContent = p.title;

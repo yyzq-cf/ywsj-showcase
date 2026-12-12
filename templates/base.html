@@ -41,6 +41,19 @@
   <script src="{{ url_for('static', filename='js/i18n.js') }}?v={{ APP_VERSION }}"></script>
   <script src="{{ url_for('static', filename='js/brand-icons.js') }}?v={{ APP_VERSION }}"></script>
   <script>
+    // 导航 Logo / 站点图标 支持 brand:xxx 与图片 URL (否则会直接露出 "brand:xxx" 文字)
+    (function () {
+      try {
+        var raw = {{ (navbar_icon or '')|tojson }};
+        if (!raw) return;
+        var html = (typeof iconHtml === 'function') ? iconHtml(raw, 22) : '';
+        if (html.indexOf('<svg') === 0 || html.indexOf('<img') === 0) {
+          document.querySelectorAll('.logo').forEach(function (el) { el.innerHTML = html; });
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script>
     // Toast 通知
     const Toast = {
       wrap: null,

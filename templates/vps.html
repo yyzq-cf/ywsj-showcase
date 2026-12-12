@@ -131,7 +131,7 @@ function renderVps(providers) {
     return `
     <section class="vps-provider" style="animation-delay:${pi * 0.05}s">
       <div class="vps-provider-head">
-        <div class="vps-provider-icon" style="--tile-color:${p.color || '#6366f1'}">${p.icon || '🖥️'}</div>
+        <div class="vps-provider-icon" style="--tile-color:${p.color || '#6366f1'}">${iconHtml(p.icon, 30) || '🖥️'}</div>
         <div class="vps-provider-info">
           <h2>${escapeHtml(p.name)}</h2>
           ${p.tag ? `<span class="vps-tag">${escapeHtml(p.tag)}</span>` : ''}

@@ -98,7 +98,7 @@ function renderAbout(data) {
       <h2 class="about-heading">${I18N.t('about.hello')}</h2>
       <p class="about-bio">${I18N.t('about.bio')}</p>
       <div class="about-content">${items.map(it => `
-        <p>${it.icon ? `<span style="margin-right:4px">${escapeHtml(it.icon)}</span>` : ''}<strong>${escapeHtml(it.label)}</strong>：${escapeHtml(it.text)}</p>
+        <p>${it.icon ? `<span style="margin-right:4px">${iconHtml(it.icon, 18)}</span>` : ''}<strong>${escapeHtml(it.label)}</strong>：${escapeHtml(it.text)}</p>
       `).join('')}</div>
     </section>`;
   }
