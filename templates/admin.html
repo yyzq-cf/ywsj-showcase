@@ -2394,7 +2394,7 @@ function renderCats() {
     document.getElementById('catRows').innerHTML = cats.map(c => `
       <tr>
         <td>${c.name}</td>
-        <td>${c.icon}</td>
+        <td>${brandIconHtml(c.icon, 22) || escapeHtml(c.icon || '')}</td>
         <td>${c.name} <span style="color:var(--muted);font-size:12px">(${c.label})</span></td>
         <td><div class="actions">
           <button class="btn btn-ghost btn-sm" onclick="editCat('${c.name}')">✏️ {{ t('admin.edit') }}</button>

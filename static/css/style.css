@@ -157,7 +157,10 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid var(--border); background: var(--card);
   color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 600;
   transition: all 0.2s; user-select: none;
+  display: inline-flex; align-items: center; gap: 6px; line-height: 1;
 }
+.chip .chip-ico { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.chip .chip-ico svg { display: block; }
 .chip:hover { color: var(--text); border-color: var(--accent); }
 .chip.active {
   background: var(--grad); color: #fff; border-color: transparent;

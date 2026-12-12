@@ -131,6 +131,16 @@ function catLabel(name) {
   const c = cats.find(x => x.name === name);
   return c ? c.label : name;
 }
+// 分类图标：brand:xxx token 渲染成 SVG，其余按 emoji/文本显示
+function chipIcon(v, size) {
+  const s = (v || '').trim();
+  if (!s) return '📁';
+  if (typeof brandIconHtml === 'function') {
+    const svg = brandIconHtml(s, size || 15);
+    if (svg) return svg;
+  }
+  return escapeHtml(s);
+}
 function renderWall() {
   const wall = document.getElementById('wall');
   let list = allProjects;
@@ -251,7 +261,7 @@ async function loadAll() {
     const filterChips = [allChip, ...cats.map(c => ({ name: c.name, label: c.label, count: c.count, icon: c.icon }))];
     document.getElementById('filters').innerHTML = filterChips.map(c =>
       `<button class="chip ${c.name === 'all' ? 'active' : ''}" data-cat="${c.name}" onclick="setCat('${c.name}')">
-        ${c.icon} ${c.label}${c.name === 'all' ? `<span class="cnt on">${c.count}</span>` : `<span class="cnt">${c.count}</span>`}
+        <span class="chip-ico">${chipIcon(c.icon, 15)}</span>${c.label}${c.name === 'all' ? `<span class="cnt on">${c.count}</span>` : `<span class="cnt">${c.count}</span>`}
       </button>`).join('');
     if (cfg.auth_enabled) document.getElementById('adminBtn').style.display = 'flex';
     document.getElementById('countBadge').innerHTML =
