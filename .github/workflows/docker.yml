@@ -37,6 +37,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Icon render guard
+        run: python3 scripts/check_icons.py
+
       - name: Generate version
         id: ver
         run: |
